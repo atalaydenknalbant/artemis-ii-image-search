@@ -1,0 +1,15 @@
+* text=auto
+*.bat text eol=crlf
+*.py text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+
+# These published artifacts are verified by byte count and SHA256.
+/Proposal/Annotations/artemis2_image_annotations.csv -text -whitespace
+/lunar_search/index/*.json -text
+*.f32 binary
+*.png binary
+*.gif binary
+*.webp binary

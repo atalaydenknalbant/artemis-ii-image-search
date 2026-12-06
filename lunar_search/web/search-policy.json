@@ -1,0 +1,10 @@
+{
+  "schema": 2,
+  "reranker_revision": "9cfeff2df7d40d1b78e75e5e9cebec92a99813c9",
+  "shortlist": 192,
+  "source_shortlist": 64,
+  "minimum_score": 0.44,
+  "max_score_drop": 0.12,
+  "source_tie_margin": 0.05,
+  "subject_minimum": 0.5
+}

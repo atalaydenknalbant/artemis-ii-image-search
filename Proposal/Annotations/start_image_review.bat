@@ -1,0 +1,9 @@
+@echo off
+setlocal
+cd /d "%~dp0..\..\lunar_search"
+set "artemis_python=python"
+if exist "..\.venv\Scripts\python.exe" set "artemis_python=..\.venv\Scripts\python.exe"
+"%artemis_python%" -B serve.py --review --open %*
+set "artemis_status=%errorlevel%"
+if not "%artemis_status%"=="0" pause
+exit /b %artemis_status%

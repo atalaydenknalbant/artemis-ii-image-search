@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d172c">
+  <title>Artemis II · Lunar image search</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#query">Skip to search</a>
+<header class="masthead">
+  <div class="wrap masthead-inner">
+    <a class="brand" href="/" aria-label="Artemis II photo archive home">
+      <img src="/assets/artemis-ii-patch.png" width="59" height="62" alt="Artemis II mission patch">
+      <span><strong>Artemis II</strong><span>Mission photo archive</span></span>
+    </a>
+    <a class="source-link" href="https://pds-geosciences.wustl.edu/missions/artemis2/index.htm" target="_blank" rel="noopener">
+      <img src="/assets/nasa-insignia.png" width="59" height="50" alt="NASA">
+      <span>NASA imagery source</span>
+    </a>
+  </div>
+</header>
+<main>
+  <section class="hero" aria-labelledby="title">
+    <div class="hero-image" aria-hidden="true"></div>
+    <div class="wrap hero-inner">
+      <div class="search">
+        <h1 id="title">Lunar image <span>search</span></h1>
+        <p class="intro">Search by crew member, lunar feature, or NASA image ID.</p>
+        <form id="search-form" role="search">
+          <label class="sr" for="query">Describe a photo or lunar feature</label>
+          <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+          <input id="query" type="search" autocomplete="off" placeholder="Describe a photo or lunar feature" required>
+          <button type="submit" id="submit">Search</button>
+        </form>
+      </div>
+      <a class="image-caption" href="/image/ART002E009288" target="_blank" rel="noopener">
+        Earth at the lunar horizon <span class="photo-id">ART002E009288</span>
+      </a>
+    </div>
+  </section>
+
+  <div class="wrap content">
+    <section class="explore" aria-labelledby="examples-title">
+      <h2 id="examples-title">Example searches</h2>
+      <div class="examples" role="group" aria-label="Example queries">
+        <div id="example-list" class="example-list"></div>
+        <button id="more-examples" type="button" aria-controls="example-list" aria-expanded="false" hidden>
+          <span>More examples</span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+        </button>
+      </div>
+      <div class="crew-row">
+        <h3>Browse crew</h3>
+        <div id="crew-list" class="crew-list" role="group" aria-label="Browse photos by crew member"></div>
+      </div>
+    </section>
+    <p id="status" role="status">Opening the local photo index…</p>
+
+    <section id="welcome" class="archive" aria-labelledby="archive-title">
+      <h2 id="archive-title">From the archive</h2>
+      <div class="highlights">
+        <a href="/image/ART002E020028" target="_blank" rel="noopener">
+          <img src="/preview/ART002E020028" alt="The dark floor of Orientale basin inside a ring of lunar mountains" decoding="async">
+          <strong>Orientale basin</strong><span class="photo-id">ART002E020028</span>
+        </a>
+        <a href="/image/ART002E025427" target="_blank" rel="noopener">
+          <img src="/preview/ART002E025427" alt="Multicolored beads floating beside an Orion window with Earth beyond" decoding="async">
+          <strong>Beads at Orion’s window</strong><span class="photo-id">ART002E025427</span>
+        </a>
+        <a href="/image/ART002E025236" target="_blank" rel="noopener">
+          <img src="/preview/ART002E025236" alt="A star field containing Regulus and Alphard" decoding="async">
+          <strong>Regulus and Alphard</strong><span class="photo-id">ART002E025236</span>
+        </a>
+      </div>
+    </section>
+
+    <section id="results-section" hidden aria-labelledby="results-title">
+      <div class="section-head result-head">
+        <h2 id="results-title">Matching photos</h2>
+        <label id="group-control" class="group-control"><input id="group-sequences" type="checkbox" checked>Group sequences</label>
+      </div>
+      <p id="rank-info" class="result-meta"></p>
+      <p id="empty" hidden>Try a visible object, a crew member, or a lunar feature.</p>
+      <div id="results" class="grid"></div>
+    </section>
+  </div>
+</main>
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="dialog-head"><h2 id="detail-title"></h2><button id="close" type="button">Close</button></div>
+  <nav id="sequence-nav" aria-label="Exposure sequence" hidden>
+    <button id="previous-frame" type="button" aria-keyshortcuts="ArrowLeft">Previous frame</button>
+    <span id="frame-position" role="status" aria-live="polite" aria-atomic="true"></span>
+    <button id="next-frame" type="button" aria-keyshortcuts="ArrowRight">Next frame</button>
+  </nav>
+  <div class="dialog-content">
+    <div class="photo-stage"><img id="full" alt=""></div>
+    <div class="photo-notes">
+      <p id="meta"></p><p id="description"></p><p id="cosine"></p>
+      <p class="links"><a id="original" target="_blank" rel="noopener">Open original</a><a id="nasa" target="_blank" rel="noopener">NASA image</a><a id="proof" target="_blank" rel="noopener" hidden></a></p>
+      <details><summary>Full indexed annotation</summary><p id="annotation"></p></details>
+    </div>
+  </div>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body></html>

@@ -1,0 +1,10 @@
+{
+  "name": "artemis-lunar-search",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
+    "onnxruntime-web": "1.31.1"
+  }
+}

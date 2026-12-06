@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Artemis II Image Review</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #17282c; background: #f3f3ed; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { max-width: 1640px; margin: auto; padding: 24px clamp(16px, 3vw, 48px); }
+    header, nav, form, .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header { justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: clamp(21px, 3vw, 31px); letter-spacing: -.035em; }
+    .controls { column-gap: 20px; }
+    button, input, select { font: inherit; font-size: .9rem; color: inherit; }
+    button, select, input { border: 1px solid #a7b2ae; border-radius: 6px; padding: 7px 11px; background: #fff; }
+    button, select, summary { cursor: pointer; }
+    button:hover { background: #e5ebe5; }
+    :focus-visible { outline: 3px solid #c56924; outline-offset: 2px; }
+    input { width: 11rem; }
+    label, nav, figcaption, #jump-status { font-size: .88rem; }
+    #jump-status { color: #833119; }
+    main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: clamp(16px, 2vw, 32px); align-items: start; }
+    figure { margin: 0; }
+    .stage { display: grid; place-items: center; background: #0b1113; border-radius: 9px; position: relative; overflow: hidden; height: clamp(320px, 63vh, 740px); }
+    .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    #photo-message { color: #e1e8e6; padding: 1rem; text-align: center; }
+    figcaption { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; color: #475b5e; margin-top: 8px; }
+    nav { margin: 0 0 12px; }
+    #position { min-width: 10ch; text-align: center; font-variant-numeric: tabular-nums; }
+    aside { padding: clamp(18px, 2vw, 28px); border: 1px solid #d5dcce; border-radius: 9px; background: #fffefa; overflow-wrap: anywhere; }
+    h2 { margin: 0; font-size: clamp(19px, 2vw, 27px); }
+    h3 { margin: 1.25rem 0 .4rem; font-size: .88rem; color: #3d5757; }
+    p { margin: .25rem 0 .75rem; white-space: pre-line; }
+    #description { font-size: 1.08rem; }
+    #tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    #tags li { border-radius: 5px; background: #e9ede4; color: #28433b; padding: 3px 9px; font-size: .84rem; }
+    .status { color: #52605c; margin: .15rem 0 .6rem; font-size: .87rem; }
+    dl { margin: .35rem 0; }
+    dt { margin-top: .6rem; font-size: .83rem; font-weight: 650; color: #40565a; }
+    dd { margin: 0; white-space: pre-line; }
+    details { border-top: 1px solid #d9dfd6; margin-top: 13px; padding-top: 11px; }
+    summary { font-weight: 600; }
+    details p { margin-top: .65rem; }
+    a { color: #205957; text-underline-offset: .15em; }
+    @media(max-width: 800px) { main { grid-template-columns: 1fr; } .stage { height: clamp(220px, 45vh, 460px); } }
+  </style>
+  <script src="image_review.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Artemis II Image Review</h1>
+    <div class="controls" id="controls" hidden>
+      <label>Collection
+        <select id="collection">
+          <option value="all">All photos</option>
+          <option value="active">Active photos</option>
+          <option value="archived">Archived photos</option>
+        </select>
+      </label>
+      <form id="jump-form">
+        <label for="jump">Go to image</label>
+        <input id="jump" placeholder="ART002E025205" spellcheck="false" autocomplete="off">
+        <button>Go</button>
+      </form>
+    </div>
+  </header>
+  <p id="loading" role="status">Opening the annotation CSV…</p>
+  <p id="jump-status" role="status"></p>
+  <main id="viewer" hidden>
+    <section aria-label="Photo">
+      <nav aria-label="Photo navigation">
+        <button id="previous" type="button" aria-label="Previous photo" title="Left arrow">← Previous</button>
+        <span id="position" aria-live="polite"></span>
+        <button id="next" type="button" aria-label="Next photo" title="Right arrow">Next →</button>
+      </nav>
+      <figure>
+        <div class="stage" id="stage"><span id="photo-message" role="status"></span></div>
+        <figcaption><span id="camera"></span><span id="utc"></span><a id="original" target="_blank" rel="noopener">Open full image</a></figcaption>
+      </figure>
+    </section>
+    <aside aria-labelledby="frame">
+      <h2 id="frame"></h2>
+      <p class="status" id="status"></p>
+      <h3>Visual description</h3>
+      <p id="description"></p>
+      <h3>Tags</h3>
+      <ul id="tags"></ul>
+      <div id="crew-section" hidden><h3>Crew pictured</h3><p id="crew"></p></div>
+      <details><summary>Text paired with this image for search</summary><p id="paired"></p></details>
+      <details><summary>Transcript and source context</summary><dl id="context"></dl></details>
+      <details id="raw"><summary>All CSV fields</summary><dl id="fields"></dl></details>
+    </aside>
+  </main>
+</body>
+</html>
