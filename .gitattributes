@@ -12,4 +12,5 @@
 *.f32 binary
 *.png binary
 *.gif binary
+*.gz binary
 *.webp binary

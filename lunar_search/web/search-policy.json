@@ -1,10 +1,26 @@
 {
-  "schema": 2,
+  "schema": 3,
   "reranker_revision": "9cfeff2df7d40d1b78e75e5e9cebec92a99813c9",
   "shortlist": 192,
   "source_shortlist": 64,
   "minimum_score": 0.44,
   "max_score_drop": 0.12,
   "source_tie_margin": 0.05,
-  "subject_minimum": 0.5
+  "subject_minimum": 0.5,
+  "visual": {
+    "literal_anchor": 0.37,
+    "photo_anchor": 0.39,
+    "photo_floor": 0.245,
+    "focus_floor": 0.32,
+    "minimum_clarity": 300,
+    "semantic_support": 0.30,
+    "evidence_lift": 0.035,
+    "tag_support": 0.44,
+    "visual_fraction": 0.70,
+    "corroborated_fraction": 0.52,
+    "broad_median": 0.34,
+    "group_spread": 1.6,
+    "group_agreement": 0.83,
+    "group_lift": 0.08
+  }
 }

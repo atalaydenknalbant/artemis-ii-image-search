@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import defaultdict
 from tempfile import NamedTemporaryFile
 from threading import Lock
 from urllib.parse import unquote, urlsplit
@@ -25,6 +26,7 @@ from public_assets import (
 WEB = HERE / "web"
 RUNTIME = HERE / "node_modules" / "onnxruntime-web" / "dist"
 TOKENIZER = HERE / "node_modules" / "@huggingface" / "tokenizers" / "dist" / "tokenizers.mjs"
+SEARCH_API_VERSION = 2
 
 
 class Resources:
@@ -40,8 +42,15 @@ class Resources:
         catalog = self.index / spec["file"]
         if catalog.parent != self.index or digest(catalog) != spec["sha256"]:
             raise ValueError("Invalid published photo catalog.")
-        for row in read_csv_catalog(self.annotations, json.loads(catalog.read_bytes())):
+        groups = defaultdict(list)
+        for position, row in enumerate(read_csv_catalog(self.annotations, json.loads(catalog.read_bytes()))):
             self.photos[row["id"]] = row["path"]
+            for field in ("visible_bodies", "crew_members"):
+                values = row[field]
+                if values:
+                    groups[(field, None)].append(position)
+                for value in values:
+                    groups[(field, value)].append(position)
             if fetch_originals:
                 url = urlsplit(row["url"])
                 if (url.scheme != "https" or url.netloc != "pds-imaging.jpl.nasa.gov" or url.query or url.fragment
@@ -50,6 +59,10 @@ class Resources:
                         or url.path.rsplit("/",1)[1] != row["path"].name):
                     raise ValueError(f"Unexpected NASA image URL for {row['id']}")
                 self.remote[row["id"]] = (row["url"],row["size"],row["md5"],Lock())
+        self.visual_groups = json.dumps({
+            "catalog": spec["sha256"],
+            "groups": [{"field": field, "value": value, "rows": rows} for (field, value), rows in groups.items()],
+        }, separators=(",", ":")).encode()
 
     def original(self, photo_id):
         local = self.photos[photo_id]
@@ -85,9 +98,11 @@ class Resources:
     def resolve(self, url):
         if url in ("/", "/index.html"):
             return WEB / "index.html", False
+        if url == "/visual-lexicon.json":
+            return WEB / "visual-lexicon.json.gz", False
         if url in ("/assets/artemis-ii-patch.png", "/assets/nasa-insignia.png", "/assets/earthset-ART002E009288.webp"):
             return WEB / url[1:], False
-        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/rerank.js", "/retrieval.js", "/sequences.js", "/search-policy.json", "/search-language.json", "/style.css"):
+        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/rerank.js", "/retrieval.js", "/visual-search.js", "/sequences.js", "/search-policy.json", "/search-language.json", "/style.css"):
             return WEB / url[1:], False
         if url == "/vendor/tokenizers.mjs":
             return TOKENIZER, True
@@ -131,6 +146,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self, head):
         url = unquote(urlsplit(self.path).path)
+        if url == "/api/visual-groups":
+            data = self.resources.visual_groups
+            self.headers_for(200, "application/json", len(data), False)
+            if not head:
+                self.wfile.write(data)
+            return
         if url == "/api/reranker":
             spec = SPECS["reranker"]
             data = json.dumps({"repo": spec["repo"], "revision": spec["revision"],
@@ -141,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url == "/api/query-model":
             model = SPECS["text"]
-            content = json.dumps({"repo": model["repo"], "revision": model["revision"],
+            content = json.dumps({"repo": model["repo"], "revision": model["revision"], "search_api": SEARCH_API_VERSION,
                                   "weight_bytes": model["files"]["onnx/model_fp16.onnx_data"]["size"]}).encode()
             self.headers_for(200, "application/json", len(content), False)
             if not head:
@@ -155,13 +176,15 @@ class Handler(BaseHTTPRequestHandler):
             if not path or not path.is_file():
                 self.send_error(404, "File not available")
                 return
-            if path.suffix in (".js", ".mjs"):
+            if url == "/visual-lexicon.json":
+                mime = "application/json"
+            elif path.suffix in (".js", ".mjs"):
                 mime = "text/javascript"
             elif path.suffix == ".wasm":
                 mime = "application/wasm"
             else:
                 mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-            self.headers_for(200, mime, path.stat().st_size, immutable)
+            self.headers_for(200, mime, path.stat().st_size, immutable, "gzip" if url == "/visual-lexicon.json" else None)
             if not head:
                 with path.open("rb") as stream:
                     shutil.copyfileobj(stream, self.wfile, length=1024*1024)
@@ -170,10 +193,12 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
 
-    def headers_for(self, code, mime, size, immutable):
+    def headers_for(self, code, mime, size, immutable, encoding=None):
         self.send_response(code)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(size))
+        if encoding:
+            self.send_header("Content-Encoding", encoding)
         self.send_header("Cache-Control", "public, max-age=31536000, immutable" if immutable else "no-cache")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
@@ -248,8 +273,12 @@ def main():
             with urlopen(url + "api/query-model", timeout=1) as response:
                 running = json.load(response)
             if running.get("repo") == SPECS["text"]["repo"] and running.get("revision") == SPECS["text"]["revision"]:
-                webbrowser.open(url)
-                return
+                if running.get("search_api") == SEARCH_API_VERSION:
+                    webbrowser.open(url)
+                    return
+                # An older instance may serve the same weights but lack the
+                # current browser assets. Open the updated app on a free port.
+                args.port = 0
         except (OSError, ValueError):
             pass
     if args.prepare:

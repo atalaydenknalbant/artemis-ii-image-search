@@ -41,7 +41,7 @@ export function groupMatches(qualified, members, limit=Infinity) {
       groups.set(key, group);
     }
     group.matches.set(hit.photo.id, hit);
-    if (member && !group.cover.identifier && order >= group.bestOrder - COVER_SCORE_MARGIN &&
+    if (member && !group.cover.identifier && Boolean(hit.visualMatch)===Boolean(group.cover.visualMatch) && order >= group.bestOrder - COVER_SCORE_MARGIN &&
         member.clarity > group.coverClarity) {
       group.cover = hit;
       group.coverClarity = member.clarity;

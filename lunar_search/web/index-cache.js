@@ -4,6 +4,7 @@ import { sequenceMembership } from "./sequences.js";
 const databaseName="artemis-lunar-search";
 const objectStore="indexes";
 const key="current";
+const exposures=new WeakMap();
 
 function openStore() {
   return new Promise((resolve,reject)=>{
@@ -38,12 +39,27 @@ async function checkHash(buffer,asset) {
   return hash===asset.sha256;
 }
 
-export async function loadSequenceMembership(index) {
+async function readExposures(index) {
   const asset = index.manifest.sequences;
-  if (!asset) return new Map();
+  if (!asset) return {members:new Map(), clarity:null};
   const buffer = await checkedBuffer("/index/" + asset.file);
   if (!await checkHash(buffer,asset)) throw new Error("Exposure sequence checksum failed.");
-  return sequenceMembership(index,JSON.parse(new TextDecoder().decode(buffer)));
+  const data=JSON.parse(new TextDecoder().decode(buffer));
+  const members=sequenceMembership(index,data);
+  if (!data.clarity.every(n=>Number.isInteger(n) && n>=0 && n<=20000)) throw new Error("Invalid exposure clarity scores.");
+  return {members,clarity:data.clarity};
+}
+
+export function loadExposures(index) {
+  if (!exposures.has(index)) exposures.set(index,readExposures(index).catch(error=>{
+    exposures.delete(index);
+    throw error;
+  }));
+  return exposures.get(index);
+}
+
+export async function loadSequenceMembership(index) {
+  return (await loadExposures(index)).members;
 }
 
 async function unpack(bundle,manifest) {
@@ -84,16 +100,23 @@ export async function loadIndex(onStatus=()=>{}) {
   } finally {if(db)db.close();}
 }
 
-export function rank(index,query,limit=index.photos.length,tags=[]) {
+export function cosines(index,query) {
   const {vectors,photos,manifest}=index;
   if(query.length!==manifest.dimensions) throw new Error("Query and document dimensions differ.");
-  const scores=[];
+  const scores=new Float64Array(photos.length);
   for(let row=0;row<photos.length;row++) {
-    if(tags.length && !hasTags(photos[row],tags))continue;
     let score=0,base=row*query.length;
     for(let i=0;i<query.length;i++) score+=vectors[base+i]*query[i];
-    scores.push({row,score});
+    scores[row]=score;
+  }
+  return scores;
+}
+
+export function rank(index,query,limit=index.photos.length,tags=[]) {
+  const {photos}=index, values=cosines(index,query), scores=[];
+  for(let row=0;row<photos.length;row++) {
+    if(!tags.length || hasTags(photos[row],tags)) scores.push({row,photo:photos[row],score:values[row]});
   }
   scores.sort((a,b)=>b.score-a.score || a.row-b.row);
-  return scores.slice(0,limit).map(hit=>({photo:photos[hit.row],score:hit.score}));
+  return scores.slice(0,limit);
 }

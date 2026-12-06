@@ -3,10 +3,7 @@ import language from "./search-language.json" with {type:"json"};
 const dictionaries = new WeakMap();
 const crewDirectories = new WeakMap();
 const stop = new Set(language.stopwords);
-const aliases = new Map();
-for (const [root, variants] of Object.entries(language.variants)) {
-  for (const word of [root, ...variants.split(" ")]) aliases.set(word,root);
-}
+const observedTerms = new WeakMap();
 export const words = value => value.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu," ").trim();
 export const featureKey = name => words(name).replace(/ (crater|basin)( crew designation)?$/,"");
@@ -47,20 +44,25 @@ export function crewDirectory(index) {
 }
 
 function term(x) {
-  if (aliases.has(x)) return aliases.get(x);
   if (x.length>5 && x.endsWith("ies")) x=x.slice(0,-3)+"y";
   else if (x.length>5 && x.endsWith("ing")) x=x.slice(0,-3);
   else if (x.length>4 && x.endsWith("ed")) x=x.slice(0,-2);
   else if (x.length>3 && x.endsWith("s") && !x.endsWith("ss")) x=x.slice(0,-1);
   if (x.length>4 && x.endsWith("e")) x=x.slice(0,-1);
-  return aliases.get(x) ?? x;
+  return x;
 }
 export function terms(value) {
   return new Set(words(value).split(" ").filter(token=>token.length>1 && !stop.has(token)).map(term));
 }
 
 export function photoTerms(photo) {
-  return photo.terms ?? [...terms([photo.description,...photo.tags,...(photo.sources??[]).map(s=>s.text)].join(" "))];
+  // Older indexes stored terms produced by a project synonym list. Derive
+  // literal coverage from the source fields using the same tokenizer as the query.
+  if (!observedTerms.has(photo)) {
+    const text = [photo.description, ...photo.tags, ...(photo.features ?? []), ...(photo.sources ?? []).map(s => s.text)];
+    observedTerms.set(photo, terms(text.join(" ")));
+  }
+  return observedTerms.get(photo);
 }
 
 export function describesHolding(photo, object, holder) {
@@ -112,10 +114,13 @@ function wristwearQuery(tags) {
 }
 function dictionary(index) {
   if (dictionaries.has(index)) return dictionaries.get(index);
-  const tags = new Map(), counts = new Map();
+  const tags = new Map(), counts = new Map(), spellings = new Set();
   for (const photo of index.photos) {
     for (const tag of photo.tags) tags.set(words(tag),tag);
     for (const token of photoTerms(photo)) counts.set(token,(counts.get(token)??0)+1);
+    for (const word of words([photo.description, ...photo.tags, ...(photo.features ?? [])].join(" ")).split(" ")) {
+      spellings.add(word);
+    }
   }
   const labels = new Map();
   for(const label of index.manifest.mapped_feature_names??[]) {
@@ -130,7 +135,20 @@ function dictionary(index) {
   for (const label of vocabulary) {
     for (const word of label.match(/\p{Lu}[\p{L}\p{M}]*/gu) ?? []) properCase.set(word.toLowerCase(),word);
   }
-  const dict = {tags, counts, names,labels, properCase, watchScope:wristwearQuery(tags)};
+  const incomplete = new Set();
+  for (const word of spellings) {
+    if (!/^[a-z]{5,24}$/.test(word)) continue;
+    const variants = [];
+    for (let i=0; i<word.length; i++) {
+      variants.push(word.slice(0,i) + word.slice(i+1));
+      if (i+1<word.length) variants.push(word.slice(0,i) + word[i+1] + word[i] + word.slice(i+2));
+    }
+    for (const variant of variants) {
+      if (spellings.has(variant) || spellings.has(variant+"s")) continue;
+      incomplete.add(variant);
+    }
+  }
+  const dict = {tags, counts, names,labels, properCase, spellings, incomplete, watchScope:wristwearQuery(tags)};
   dictionaries.set(index,dict);
   return dict;
 }
@@ -150,20 +168,13 @@ export function planQuery(index, query) {
   // Give the embedder and reranker the same archive spelling for all case variants.
   let text=original.normalize("NFC").toLowerCase().replace(/\p{L}[\p{L}\p{M}]*/gu,word=>dict.properCase.get(word)??word)
     .replace(/^\p{Ll}/u,letter=>letter.toUpperCase());
-  let tags=[...positive];
-  if (!nameMatches.length && key) {
-    let label=dict.tags.get(key);
-    if (!key.includes(" ") && !label) {
-      const endings=[...dict.tags.keys()].filter(tag=>tag.endsWith(" "+key));
-      if(endings.length===1) label=dict.tags.get(endings[0]);
-    }
-    if(label) {
-      tags=[words(label)];
-      if (!key.includes(" ")) {
-        const article=/^\p{Lu}/u.test(label)||/s$/i.test(label) ? "" : /^[aeiou]/i.test(label) ? "an " : "a ";
-        text="A photo showing "+article+label;
-      }
-    }
+  const tags=[...positive];
+  const label=dict.tags.get(key);
+  // An ordinary tag can help phrase the query. Other photos may show the same
+  // object without carrying that tag. Only mapped features restrict the pool.
+  if (!nameMatches.length && label && !key.includes(" ")) {
+    const article=/^\p{Lu}/u.test(label)||/s$/i.test(label) ? "" : /^[aeiou]/i.test(label) ? "an " : "a ";
+    text="A photo showing "+article+label;
   }
   const aspects=terms(original);
   for (const name of nameMatches) for (const token of terms(name)) aspects.delete(token);
@@ -180,7 +191,9 @@ export function planQuery(index, query) {
   const phrase = watchScope.length ? key : holder ? "and holding "+namedHolder[2] : "";
   const held = new RegExp(language.wristwear.held_object).exec(phrase);
   const heldObject = held && !/\b(?:and|or)\b/.test(held[0].split("holding ")[1]) ? term(held[1]) : null;
-  return {text,tags,displayTags:tags.map(labelFor),excludedLabels:excluded.map(labelFor),names:positive,excluded,any:positive.length>1&&/\bor\b/.test(key),weights:weighted,rearView,watchScope,heldObject,holder,totalWeight:weighted.reduce((a,x)=>a+x[1],0),
+  const unfamiliar = key.split(" ").filter(w=>/^[a-z]{4,32}$/.test(w) && !dict.spellings.has(w) && !stop.has(w));
+  const spellingCandidates=unfamiliar.map(word=>({word,incomplete:dict.incomplete.has(word)}));
+  return {text,tags,spellingCandidates,displayTags:tags.map(labelFor),excludedLabels:excluded.map(labelFor),names:positive,excluded,any:positive.length>1&&/\bor\b/.test(key),weights:weighted,rearView,watchScope,heldObject,holder,totalWeight:weighted.reduce((a,x)=>a+x[1],0),
     identifier:identified?.[1].replace(/\s/g,"").toUpperCase()??null,crewPerson,unknownHead};
 }
 
@@ -211,6 +224,27 @@ export function eligiblePhotos(ordered, plan) {
     ? eligible.filter(({photo}) => hasTags(photo, [plan.holder]) && describesHolding(photo, plan.heldObject, plan.holder))
     : eligible.filter(({photo}) => terms([photo.description, ...photo.tags].join(" ")).has(plan.heldObject));
   return pictured.length ? pictured : eligible;
+}
+
+export function visualIntent(index, query, plan) {
+  if (plan.identifier || plan.crewPerson || plan.names.length || plan.excluded.length || plan.watchScope.length ||
+      plan.holder || plan.heldObject || plan.rearView || plan.unknownHead || !plan.weights.length) return null;
+  const phrase = words(query)
+    .replace(/^(?:(?:show|find)(?: me)? )?(?:(?:all|some|a|an|the) )?(?:photos?|pictures?|images?|photographs?) (?:of|showing) /, "")
+    .replace(/^(?:show|find)(?: me)? /, "").replace(/^(?:a|an|the) /, "");
+  if (!phrase || /\b(?:not|without|except|excluding|never|neither|no)\b/.test(phrase)) return null;
+  for (const alias of crewDirectory(index).aliases.keys()) {
+    if ((" "+phrase+" ").includes(" "+alias+" ")) return null;
+  }
+  const dict=dictionary(index);
+  const clauses=phrase.split(/\b(?:and|or|with|on|in|under|above|behind|beside|holding|wearing)\b/)
+    .map(s=>s.trim().split(/\s+/).filter(w=>w && !stop.has(w))).filter(c=>c.length);
+  const unknownHeads=clauses.map(c=>c.at(-1)).filter(w=>!dict.counts.has(term(w)));
+  const known=plan.weights.some(([token])=>dict.counts.has(token));
+  if (clauses.length>1 && !known) return null;
+  return {phrase, terms:plan.weights.map(([token])=>token), simple:clauses.length===1 && plan.weights.length<=3,
+    focus:known && unknownHeads.length ? unknownHeads.join(" ") : "",
+    attested:plan.weights.every(([token])=>dict.counts.has(token))};
 }
 
 export function shortlist(ordered, policy) {

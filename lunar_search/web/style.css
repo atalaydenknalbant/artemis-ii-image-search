@@ -99,6 +99,12 @@ h2 { font-size: clamp(24px, 2.1vw, 33px); font-weight: 655; line-height: 1.15; l
 .has-results .explore { padding-top: 20px; }
 .result-meta, #meta, #cosine { color: var(--muted); font-size: 14px; line-height: 1.55; }
 .result-meta { margin: 8px 0 0; }
+.match-basis { color: var(--muted); font-size: 13px; }
+#result-pages { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 14px; }
+#result-pages[hidden] { display: none; }
+#result-pages button { border: 1px solid #aebac8; border-radius: 4px; padding: 6px 12px; background: var(--surface); color: var(--blue); }
+#result-pages button:disabled { color: var(--muted); opacity: .65; }
+#result-page { width: 4.3em; padding: 5px; border: 1px solid #aebac8; border-radius: 4px; font: inherit; color: var(--ink); }
 .group-control { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
 .group-control input { width: 17px; height: 17px; accent-color: var(--blue); }
 #empty { padding: 20px 0; }

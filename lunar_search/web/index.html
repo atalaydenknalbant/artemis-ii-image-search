@@ -81,6 +81,12 @@
         <label id="group-control" class="group-control"><input id="group-sequences" type="checkbox" checked>Group sequences</label>
       </div>
       <p id="rank-info" class="result-meta"></p>
+      <nav id="result-pages" aria-label="Search result pages" hidden>
+        <button id="previous-results" type="button">Previous page</button>
+        <label>Page <input id="result-page" type="number" min="1" step="1" aria-label="Result page">
+          <span id="page-position" aria-live="polite"></span></label>
+        <button id="next-results" type="button">Next page</button>
+      </nav>
       <p id="empty" hidden>Try a visible object, a crew member, or a lunar feature.</p>
       <div id="results" class="grid"></div>
     </section>

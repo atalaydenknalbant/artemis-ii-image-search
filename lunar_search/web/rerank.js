@@ -10,9 +10,14 @@ export function loadSearchPolicy() {
   if (!policyPromise) policyPromise = fetch("/search-policy.json", {cache:"no-store"}).then(async response => {
     if (!response.ok) throw new Error("Could not read the search threshold.");
     const p = await response.json();
-    if (p.schema !== 2 || !Number.isInteger(p.source_shortlist) || p.source_shortlist < 0 ||
+    const v=p.visual;
+    const visualFields=["literal_anchor","photo_anchor","photo_floor","focus_floor","semantic_support","evidence_lift",
+      "tag_support","visual_fraction","corroborated_fraction","broad_median","group_agreement","group_lift"];
+    if (p.schema !== 3 || !v || visualFields.some(k=>!Number.isFinite(v[k]) || v[k]<0 || v[k]>1) ||
+        !Number.isFinite(v.group_spread) || v.group_spread<=0 || !Number.isInteger(v.minimum_clarity) || v.minimum_clarity<0 ||
+        !Number.isInteger(p.source_shortlist) || p.source_shortlist < 0 ||
         !(p.source_tie_margin >= 0 && p.source_tie_margin <= 1) || !(p.subject_minimum >= 0 && p.subject_minimum <= 1) || !(p.minimum_score >= 0 && p.minimum_score <= 1) ||
-        !(p.max_score_drop >= 0 && p.max_score_drop <= 1) || !Number.isInteger(p.shortlist) ||
+        !(p.max_score_drop >= 0 && p.max_score_drop <= 1) ||
         !Number.isInteger(p.shortlist) || p.shortlist < 1) {
       throw new Error("Invalid search threshold settings.");
     }
@@ -116,6 +121,11 @@ async function scorePairs(model, pairs) {
   return maxima.map(parts=>parts.reduce((sum,x)=>sum+x,0)/parts.length);
 }
 
+export async function scorePassages(query, passages, onStatus) {
+  if (!passages.length) return [];
+  return scorePairs(await loadReranker(onStatus), passages.map(text=>[query,text]));
+}
+
 export async function rerank(plan, candidates, onStatus=()=>{}, policy) {
   if(!candidates.length) return [];
   const settings=policy ?? await loadSearchPolicy();
@@ -132,11 +142,15 @@ export async function rerank(plan, candidates, onStatus=()=>{}, policy) {
     const plain=register(plan.text,photo.annotation);
     const visual=register(plan.text,photo.description+" Photo tags: "+photo.tags.join(", ")+".");
     const subject=plan.unknownHead ? register("A photograph of "+plan.unknownHead,photo.description) : null;
+    const semanticText=photo.description+" "+photo.tags.join(", ");
+    const checkMeaning=plan.evidenceRows?.has(photo.id);
+    const semantic=checkMeaning ? register(plan.evidenceText,semanticText) : null;
+    const neutral=checkMeaning ? register("A photograph showing a subject on the Artemis II mission",semanticText) : null;
     const sources=(photo.sources??[]).map(source=>{
       const prefix=source.subjects?.length ? source.subjects.join(", ")+". " : "";
       return {source,index:register(plan.text,prefix+source.text)};
     });
-    return {plain,visual,subject,sources};
+    return {plain,visual,subject,semantic,neutral,sources};
   });
   const scores=await scorePairs(model,pairs);
   const result=candidates.map((hit,index)=>{
@@ -152,7 +166,7 @@ export async function rerank(plan, candidates, onStatus=()=>{}, policy) {
         if(raw>proofScore){proof=source;proofScore=raw;}
       }
     }
-    const observed=new Set(photoTerms(hit.photo));
+    const observed=photoTerms(hit.photo);
     let matched=0;
     for(const [token,weight] of plan.weights)if(observed.has(token))matched+=weight;
     const coverage=plan.totalWeight?matched/plan.totalWeight:1;
@@ -160,7 +174,8 @@ export async function rerank(plan, candidates, onStatus=()=>{}, policy) {
     const relevance=plan.names.length ? 0.65*neural+0.35*coverage :
       neural*(0.35+0.65*Math.min(1,coverage/0.65));
     const supported=d.subject===null || scores[d.subject]>=settings.subject_minimum;
-    return {...hit,relevance,neural,coverage,supported,proof,cosineRank:hit.cosineRank??index+1,
+    return {...hit,relevance,neural,coverage,supported,proof,semanticEvidence:d.semantic===null?null:scores[d.semantic],
+      semanticLift:d.semantic===null?null:scores[d.semantic]-scores[d.neutral],cosineRank:hit.cosineRank??index+1,
       order:relevance+(documented?settings.source_tie_margin:0)};
   });
   result.sort((a,b)=>b.order-a.order || b.relevance-a.relevance || a.cosineRank-b.cosineRank);

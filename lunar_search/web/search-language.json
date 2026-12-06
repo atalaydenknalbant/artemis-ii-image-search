@@ -118,27 +118,5 @@
     ],
     "worn": "\\b(?:wearing|wears?|wore) NOUN\\b|\\b(?:worn (?:wrist ?watch(?:es)?|watch(?:es)?)|(?:wrist ?watch(?:es)?|watch(?:es)?) (?:being )?worn|(?:wrist ?watch(?:es)?|watch(?:es)?) on (?:his|her|their|an astronaut s|a crew member s) wrists?)\\b",
     "reflected": "\\b(?:reflected NOUN|(?:wrist ?watch(?:es)?|watch(?:es)?) (?:is )?reflected|reflection of NOUN)\\b"
-  },
-  "variants": {
-    "color": "colored colourful colorful multicolored multicoloured coloured colour",
-    "bead": "beads beaded beading",
-    "round": "circular rounded",
-    "moon": "lunar",
-    "sun": "solar",
-    "radiate": "radiating radial radiates spreading",
-    "curve": "winding sinuous curving curvilinear curved",
-    "float": "suspended floats floating hangs hanging",
-    "array": "arrays panel panels",
-    "set": "setting earthset disappearing disappears",
-    "ridge": "ridges mountain mountains",
-    "streak": "rays ray streaks",
-    "razor": "shaver",
-    "band": "strap",
-    "center": "centre central",
-    "ring": "rings annular concentric",
-    "star": "stars stellar",
-    "rock": "stone",
-    "astronaut": "cosmonaut astronauts cosmonauts",
-    "colorless": "colourless"
   }
 }

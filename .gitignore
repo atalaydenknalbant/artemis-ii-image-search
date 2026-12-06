@@ -26,6 +26,7 @@
 !/lunar_search/web/*.js
 !/lunar_search/web/*.css
 !/lunar_search/web/*.json
+!/lunar_search/web/visual-lexicon.json.gz
 !/lunar_search/web/index.html
 !/lunar_search/web/assets/
 /lunar_search/web/assets/*

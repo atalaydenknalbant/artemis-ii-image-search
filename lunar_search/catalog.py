@@ -24,12 +24,18 @@ def read_csv_catalog(annotations, photos):
             seen.add(key)
             if status == "archived":
                 continue
+            # Group only observed subjects. A transcript speaker, mission target,
+            # or body illustrated on a screen does not establish physical visibility.
+            bodies = set()
+            for field in ("visible_bodies", "source_confirmed_bodies", "reflected_bodies"):
+                bodies.update(value for value in row.get(field, "").split(" | ") if value)
             by_id[key] = {
                 "id":key,"filename":row["browse_filename"],"url":row["browse_url"],"md5":row["file_md5"].lower(),
                 "size":int(row["file_size_bytes"]),"utc":row["capture_utc"],"camera_key":row["camera_key"],
                 "camera_serial":row["camera_serial"] or None,"annotation":row["paired_annotation_text"],
                 "description":row["visual_description"],
                 "crew_members":[name for name in row["crew_members"].split(" | ") if name],
+                "visible_bodies":sorted(bodies),
                 "tags":[v.removeprefix("visual:") for v in row["visual_tags"].split(" | ") if v],
             }
     result = []

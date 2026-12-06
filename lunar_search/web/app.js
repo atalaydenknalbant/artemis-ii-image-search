@@ -9,6 +9,13 @@ const dialog=el("detail");
 let indexPromise, memberships, busy=false;
 let activeGroup=null, frameIndex=0;
 let currentSearch=null;
+let resultGroups=[], resultPage=0;
+const pageSize=128;
+function visualLabel(hit) {
+  if(hit.visualBasis==="tag")return "Visual tag match";
+  if(hit.visualBasis==="group")return "Related visual subjects";
+  return "Visual similarity";
+}
 function status(text, error=false) {
   el("status").textContent=text;
   el("status").dataset.error=String(error);
@@ -29,6 +36,7 @@ function displayFrame(position) {
   el("description").textContent=photo.description;
   let matchText="Neighboring exposure in this sequence";
   if(hit?.crewName)matchText=(hit.proof?"NASA’s photo caption names ":"The project annotation names ")+hit.crewName+".";
+  else if(hit?.visualMatch)matchText=visualLabel(hit)+" · Image and annotation cosine "+hit.score.toFixed(3);
   else if(hit)matchText=hit.identifier ? "Exact NASA image ID" : "Search match · "+hit.relevance.toFixed(3)+"   |   Image and annotation cosine · "+hit.score.toFixed(3);
   el("cosine").textContent=matchText;
   const proof=el("proof"),source=hit?.proof??photo.sources?.[0];proof.hidden=!source;
@@ -46,9 +54,10 @@ function showDetail(group) {
   displayFrame(group.frames.findIndex(photo=>photo.id===group.cover.photo.id));
   dialog.showModal();
 }
-function render(groups) {
+function renderPage() {
+  const groups=resultGroups, start=resultPage*pageSize;
   const fragment=document.createDocumentFragment();
-  for(const group of groups) {
+  for(const group of groups.slice(start,start+pageSize)) {
     const p=group.cover.photo, count=group.frames.length, button=document.createElement("button");
     button.type="button";button.className="card";button.dataset.id=p.id;
     button.setAttribute("aria-label",count>1 ? `View sequence of ${count} exposures, starting at ${p.id}` : "Open "+p.id);
@@ -58,6 +67,11 @@ function render(groups) {
     const id=document.createElement("span");id.className="id";id.textContent=p.id;
     const desc=document.createElement("span");desc.className="clip";desc.textContent=p.description;
     body.append(id,desc);
+    if(group.cover.visualMatch) {
+      const basis=document.createElement("span");
+      basis.className="match-basis";basis.textContent=visualLabel(group.cover);
+      body.append(basis);
+    }
     if(count>1){
       const action=document.createElement("span");action.className="sequence-action";
       action.textContent=`View sequence · ${count} exposures`;body.append(action);
@@ -65,6 +79,13 @@ function render(groups) {
     button.append(img,body);button.addEventListener("click",()=>showDetail(group));fragment.append(button);
   }
   el("results").replaceChildren(fragment);
+  const pages=Math.ceil(groups.length/pageSize);
+  el("result-pages").hidden=pages<=1;
+  el("result-page").max=String(pages || 1);
+  el("result-page").value=String(resultPage+1);
+  el("page-position").textContent=pages ? "of "+number(pages) : "";
+  el("previous-results").disabled=resultPage===0;
+  el("next-results").disabled=resultPage+1>=pages;
   el("welcome").hidden=true;
   el("empty").hidden=groups.length>0;
   el("results-title").textContent=groups.length ? "Matching photos" : "No matching photos";
@@ -81,16 +102,19 @@ function displayResults() {
     ? number(count)+(count===1 ? " match" : " matches")
     : number(count)+" matching photos in "+number(groups.length)+(groups.length===1 ? " result" : " results");
   let detail;
-  if (plan.identifier) detail="NASA image ID · "+plan.identifier;
+  if (plan.spelling) detail="Check the spelling of “"+plan.spelling.word+"”.";
+  else if (plan.identifier) detail="NASA image ID · "+plan.identifier;
   else if (plan.crewPerson) detail=plan.crewPerson.name+" · "+counts;
   else {
-    detail=number(data.photos.length)+" photos searched · "+counts+" · Minimum score "+policy.minimum_score.toFixed(2);
+    const visualCount=qualified.filter(hit=>hit.visualMatch).length;
+    detail=number(data.photos.length)+" photos searched · "+counts+
+      (visualCount?" · "+number(visualCount)+" from visual and subject evidence":" · Minimum text relevance "+policy.minimum_score.toFixed(2));
     if (plan.displayTags.length) detail+=" · "+plan.displayTags.join(plan.any?" or ":" and ");
     if (plan.excludedLabels.length) detail+=" · Excluding "+plan.excludedLabels.join(", ");
   }
   el("rank-info").textContent=detail;
   el("group-control").hidden=!memberships || !qualified.some(hit=>memberships.has(hit.photo.id));
-  render(groups);
+  resultGroups=groups;resultPage=0;renderPage();
 }
 async function submit(query) {
   if(busy||!query.trim())return;
@@ -104,10 +128,10 @@ async function submit(query) {
       try {memberships=await loadSequenceMembership(data);}
       catch {sequenceStatus=" · Sequence data unavailable";}
     }
-    el("empty").textContent=plan.identifier ? "No active photo with this ID in the downloaded PDS collection." : "Try a visible object, a crew member, or a lunar feature.";
+    el("empty").textContent=plan.spelling ? "Enter a complete search term." : plan.identifier ? "No active photo with this ID in the downloaded PDS collection." : "Try a visible object, a crew member, or a lunar feature.";
     currentSearch={data,qualified,plan,policy};
     displayResults();
-    status((plan.identifier?"Archive lookup":plan.crewPerson?"Crew catalog":"WebGPU")+" · "+data.cache+sequenceStatus);
+    status((plan.spelling?"Spelling check":plan.identifier?"Archive lookup":plan.crewPerson?"Crew catalog":"WebGPU")+" · "+data.cache+sequenceStatus);
   } catch(error) {
     currentSearch=null;document.body.classList.remove("has-results");
     el("results-section").hidden=true;el("welcome").hidden=false;
@@ -168,6 +192,13 @@ function renderCrew(data) {
 }
 
 el("group-sequences").addEventListener("change",displayResults);
+el("previous-results").addEventListener("click",()=>{if(resultPage>0){resultPage--;renderPage();}});
+el("next-results").addEventListener("click",()=>{if((resultPage+1)*pageSize<resultGroups.length){resultPage++;renderPage();}});
+el("result-page").addEventListener("change",event=>{
+  const page=event.currentTarget.valueAsNumber, pages=Math.ceil(resultGroups.length/pageSize);
+  if(Number.isInteger(page) && page>=1 && page<=pages) resultPage=page-1;
+  renderPage();
+});
 renderExamples();
 el("close").addEventListener("click",()=>dialog.close());
 el("previous-frame").addEventListener("click",()=>displayFrame(frameIndex-1));
