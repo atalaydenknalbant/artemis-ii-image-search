@@ -1,5 +1,6 @@
-"""Export the pinned m0 photo reranker as independently loadable FP16 ONNX stages."""
+"""Export the pinned NVIDIA photo reranker as independently loadable FP16 ONNX stages."""
 import json
+from pathlib import Path
 import tempfile
 from urllib.parse import quote
 
@@ -34,18 +35,20 @@ class Graph:
 
     def weight(self, key, transpose=False):
         info = self.layout[key]
-        if info["dtype"] != "BF16":
+        if info["dtype"] not in {"BF16", "F32"}:
             raise ValueError(f"Unexpected precision for {key}")
         start, end = info["data_offsets"]
-        source = np.memmap(self.checkpoint, dtype="<u2", mode="r", offset=self.offset+start,
+        source = np.memmap(self.checkpoint, dtype="<u2" if info["dtype"] == "BF16" else "<f4", mode="r", offset=self.offset+start,
                            shape=tuple(info["shape"]))
         if transpose:
             source = source.reshape(source.shape[0], -1).T
         offset = self.output.tell()
         for block in np.array_split(source, max(1, source.nbytes // (4*1024**2))):
-            self.output.write(((block.astype("<u4") << 16).view("<f4")).astype("<f2").tobytes())
+            if info["dtype"] == "BF16":
+                block = (block.astype("<u4") << 16).view("<f4")
+            self.output.write(block.astype("<f2").tobytes())
         tensor = T(name=key, data_type=T.FLOAT16, dims=source.shape, data_location=T.EXTERNAL)
-        for k, v in {"location": self.file.name, "offset": offset, "length": end-start}.items():
+        for k, v in {"location": self.file.name, "offset": offset, "length": source.size*2}.items():
             tensor.external_data.add(key=k, value=str(v))
         self.initializers.append(tensor)
         return key
@@ -65,34 +68,25 @@ class Graph:
     def mul(self, a, b):
         return self.op("Mul", a, b)
 
-    def lin(self, x, key, bias=False):
-        out = self.op("MatMul", x, self.weight(key+".weight", True))
-        return self.add(out, self.weight(key+".bias")) if bias else out
+    def lin(self, x, key):
+        return self.op("MatMul", x, self.weight(key+".weight", True))
 
-    def norm(self, x, key, layer=False):
+    def norm(self, x, key):
         f = self.cast(x, T.FLOAT)
-        if layer:
-            f = self.op("Sub", f, self.op("ReduceMean", f, self.constant([-1]), keepdims=1))
         var = self.op("ReduceMean", self.mul(f, f), self.constant([-1]), keepdims=1)
-        out = self.mul(self.cast(self.op("Div", f, self.op("Sqrt", self.add(var, self.constant(1e-6, np.float32)))),
-                                 T.FLOAT16), self.weight(key+".weight"))
-        return self.add(out, self.weight(key+".bias")) if layer else out
+        den = self.op("Sqrt", self.add(var, self.constant(1e-5, np.float32)))
+        return self.mul(self.cast(self.op("Div", f, den), T.FLOAT16), self.weight(key+".weight"))
 
     def heads(self, x, n, dim):
         return self.op("Transpose", self.reshape(x, [-1,n,dim]), perm=[1,0,2])
 
-    def rotate(self, x, dim, vision):
-        if vision:
-            x = self.cast(x, T.FLOAT)
+    def rotate(self, x, dim):
         rot = self.op("Concat", self.op("Neg", self.cut(x, dim//2, dim)), self.cut(x, 0, dim//2), axis=-1)
-        y = self.add(self.mul(x, "cos"), self.mul(rot, "sin"))
-        return self.cast(y, T.FLOAT16) if vision else y
+        return self.add(self.mul(x, "cos"), self.mul(rot, "sin"))
 
-    def attention(self, q, k, v, dim, size, causal=False):
+    def attention(self, q, k, v, dim, size):
         logits = self.mul(self.op("MatMul", q, self.op("Transpose", k, perm=[0,2,1])),
                           self.constant(dim**-.5, np.float16))
-        if causal:
-            logits = self.add(logits, "mask")
         probs = self.cast(self.op("Softmax", self.cast(logits,T.FLOAT), axis=-1), T.FLOAT16)
         return self.reshape(self.op("Transpose",self.op("MatMul", probs,v),perm=[1,0,2]),[-1,size])
 
@@ -106,71 +100,80 @@ class Graph:
         self.file.with_suffix(".onnx").write_bytes(model.SerializeToString())
 
 
+def swiglu(g, x, prefix):
+    gate = g.lin(x, prefix+"gate_proj")
+    return g.lin(g.mul(g.mul(gate,g.op("Sigmoid",gate)),g.lin(x,prefix+"up_proj")),prefix+"down_proj")
+
+
 def vision(g, start, stop):
+    prefix = "model.vision_tower."
     first = start == 0
-    x = g.lin("pixels","visual.patch_embed.proj") if first else "hidden"
+    x = g.norm(g.lin("pixels",prefix+"patch_conv"),prefix+"ln_pre") if first else "hidden"
     for i in range(start,stop):
-        p = f"visual.blocks.{i}."
-        projected = g.lin(g.norm(x,p+"norm1",True),p+"attn.qkv",True)
-        q,k,v = (g.heads(g.cut(projected, part*1280, (part+1)*1280),16,80) for part in range(3))
-        a = g.attention(g.rotate(q,80,True),g.rotate(k,80,True),v,80,1280)
-        x = g.add(x,g.lin(a,p+"attn.proj",True))
-        h = g.lin(g.norm(x,p+"norm2",True),p+"mlp.fc1",True)
-        h = g.mul(h,g.op("Sigmoid",g.mul(h,g.constant(1.702,np.float16))))
-        x = g.add(x,g.lin(h,p+"mlp.fc2",True))
-    inputs = [("pixels" if first else "hidden",T.FLOAT16,["patches",1176 if first else 1280]),
-              ("cos",T.FLOAT,[1,"patches",80]),("sin",T.FLOAT,[1,"patches",80])]
-    if stop == 32:
-        x = g.reshape(g.norm(x,"visual.merger.ln_q",True),[-1,5120])
-        x = g.lin(g.op("Gelu",g.lin(x,"visual.merger.mlp.0",True)),"visual.merger.mlp.2",True)
-    g.save(x,inputs,["image_tokens",1536] if stop==32 else ["patches",1280])
+        p = f"{prefix}transformer.layers.{i}."
+        h = g.norm(x,p+"attention_norm")
+        q,k,v = (g.heads(g.lin(h,p+"attention."+n+"_proj"),16,64) for n in ("q","k","v"))
+        a = g.attention(g.rotate(q,64),g.rotate(k,64),v,64,1024)
+        x = g.add(x,g.lin(a,p+"attention.o_proj"))
+        x = g.add(x,swiglu(g,g.norm(x,p+"ffn_norm"),p+"feed_forward."))
+    inputs = [("pixels" if first else "hidden",T.FLOAT16,["patches",588 if first else 1024]),
+              ("cos",T.FLOAT16,[1,"patches",64]),("sin",T.FLOAT16,[1,"patches",64])]
+    if stop == 24:
+        p = "model.multi_modal_projector."
+        grouped = g.op("Gather",g.norm(x,p+"norm"),"merge",axis=0)
+        x = g.reshape(g.op("Transpose",grouped,perm=[0,2,1]),[-1,4096])
+        x = g.lin(x,p+"patch_merger.merging_layer")
+        x = g.lin(g.op("Gelu",g.lin(x,p+"linear_1")),p+"linear_2")
+        inputs.append(("merge",T.INT32,["image_tokens",4]))
+    g.save(x,inputs,["image_tokens",2048] if stop==24 else ["patches",1024])
 
 
 def words(g):
-    w = g.weight("model.embed_tokens.weight")
-    x = g.op("Concat",g.op("Gather",w,"before"),"image",g.op("Gather",w,"after"),axis=0)
-    g.save(x,[("before",T.INT32,["prefix"]),("image",T.FLOAT16,["image_tokens",1536]),
-              ("after",T.INT32,["suffix"])],["tokens",1536])
+    w = g.weight("model.language_model.embed_tokens.weight")
+    fused = g.op("Concat","image",g.op("Gather",w,"text_ids"),axis=0)
+    x = g.op("Gather",fused,"order",axis=0)
+    g.save(x,[("image",T.FLOAT16,["image_tokens",2048]),("text_ids",T.INT32,["text_tokens"]),
+              ("order",T.INT32,["tokens"])],["tokens",2048])
 
 
 def decoder(g, start, stop):
     def repeat(x):
         x = g.op("Unsqueeze",x,g.constant([1]))
-        return g.reshape(g.op("Tile",x,g.constant([1,6,1,1])),[12,-1,128])
+        return g.reshape(g.op("Tile",x,g.constant([1,3,1,1])),[24,-1,128])
+    prefix = "model.language_model."
     x = "hidden"
     for i in range(start,stop):
-        p = f"model.layers.{i}."
-        n = g.norm(x,p+"input_layernorm")
-        q,k,v = (g.heads(g.lin(n,p+"self_attn."+name+"_proj",True), heads,128)
-                 for name,heads in (("q",12),("k",2),("v",2)))
-        a = g.attention(g.rotate(q,128,False),repeat(g.rotate(k,128,False)),repeat(v),128,1536,True)
+        p = f"{prefix}layers.{i}."
+        h = g.norm(x,p+"input_layernorm")
+        q,k,v = (g.heads(g.lin(h,p+"self_attn."+name+"_proj"),heads,128)
+                 for name,heads in (("q",24),("k",8),("v",8)))
+        a = g.attention(g.rotate(q,128),repeat(g.rotate(k,128)),repeat(v),128,3072)
         x = g.add(x,g.lin(a,p+"self_attn.o_proj"))
-        n = g.norm(x,p+"post_attention_layernorm")
-        h = g.lin(n,p+"mlp.gate_proj")
-        x = g.add(x,g.lin(g.mul(g.mul(h,g.op("Sigmoid",h)),g.lin(n,p+"mlp.up_proj")),p+"mlp.down_proj"))
-    inputs = [("hidden",T.FLOAT16,["tokens",1536]),("cos",T.FLOAT16,[1,"tokens",128]),
-              ("sin",T.FLOAT16,[1,"tokens",128]),("mask",T.FLOAT16,[1,"tokens","tokens"])]
-    if stop == 28:
-        x = g.norm(g.op("Gather",x,g.constant([-1]),axis=0),"model.norm")
-        logit = g.lin(g.op("Relu",g.lin(x,"score.0",True)),"score.2",True)
-        g.save(g.op("Sigmoid",g.op("Sub",g.cast(logit,T.FLOAT),g.constant(2.65,np.float32))),inputs,[1,1],T.FLOAT)
+        x = g.add(x,swiglu(g,g.norm(x,p+"post_attention_layernorm"),p+"mlp."))
+    inputs = [("hidden",T.FLOAT16,["tokens",2048]),("cos",T.FLOAT16,[1,"tokens",128]),
+              ("sin",T.FLOAT16,[1,"tokens",128])]
+    if stop == 16:
+        hidden = g.cast(g.norm(x,prefix+"norm"),T.FLOAT)
+        pooled = g.op("ReduceMean",hidden,g.constant([0]),keepdims=1)
+        w = g.cast(g.weight("language_model.score.weight", True),T.FLOAT)
+        g.save(g.op("MatMul",pooled,w),inputs,[1,1],T.FLOAT)
     else:
-        g.save(x,inputs,["tokens",1536])
+        g.save(x,inputs,["tokens",2048])
 
 
 def main():
-    spec = SPECS["rerankerm0"]
-    checkpoint = model_dir("rerankerm0")
+    spec = SPECS["nemotron"]
+    checkpoint = model_dir("nemotron")
     for name, asset in spec["files"].items():
         url = f"https://huggingface.co/{spec['repo']}/resolve/{spec['revision']}/{quote(name)}"
         algorithm = "sha256" if len(asset["hash"]) == 64 else "git-blob"
         cached_download(checkpoint / name, url, asset["size"], asset["hash"], algorithm)
-    source = checkpoint / "model.safetensors"
+    source = checkpoint / "model-00001-of-00001.safetensors"
     target = checkpoint / "webgpu"
     target.mkdir(exist_ok=True)
     layout, offset = tensor_layout(source)
-    stages = [("vision0",vision,0,16),("vision1",vision,16,32),("words",words)]
-    stages += [(f"decoder{i//7}",decoder,i,i+7) for i in range(0,28,7)]
+    stages = [("vision0",vision,0,12),("vision1",vision,12,24),("words",words),
+              ("decoder0",decoder,0,8),("decoder1",decoder,8,16)]
     with tempfile.TemporaryDirectory(dir=target) as build:
         folder = Path(build)
         for name, fn, *args in stages:

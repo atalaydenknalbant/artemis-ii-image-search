@@ -68,7 +68,7 @@ def prepare_search_runtime():
             subprocess.run([npm, "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=HERE, check=True)
             break
     for role, spec in SPECS.items():
-        if role == "rerankerm0":
+        if role == "nemotron":
             continue
         for name, asset in spec["files"].items():
             path = model_dir(role) / name

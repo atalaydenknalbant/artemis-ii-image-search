@@ -6,7 +6,9 @@ Find NASA Artemis II photographs by describing a lunar feature, an object, or a 
 
 ## Architecture
 
-![Separate image and annotation embeddings and a joint embedding for the same NASA photo, with query encoding, similarity filtering, and optional reranking](Architecture/01%20system%20architecture.png)
+![Artemis II retrieval architecture showing both embedding paths and the WebGPU rerankers Jina Reranker v3.5 and NVIDIA Nemotron-3.5-Rerank-1B-BF16](Architecture/01%20system%20architecture.png)
+
+**Jina Embeddings v5 Omni Small Retrieval** encodes the photos. **Jina Embeddings v5 Text Small Retrieval** encodes queries and, in separate mode, annotations. **Jina Reranker v3.5** scores candidate annotations, and **NVIDIA Nemotron-3.5-Rerank-1B-BF16** scores candidate photos.
 
 For the Ohm crater query shown in the figure, photo `ART002E009585` ranked 41st with equal image and annotation weights and 4th with joint encoding. Both ranks were measured before reranking. [Technical methods](Architecture/Methods.md)
 
@@ -22,19 +24,19 @@ cd artemis-ii-image-search
 
 The launcher verifies the pinned models and opens the [local search page](http://127.0.0.1:8765/). First launch downloads about 2.41 GB of model files and converts the Text Small and Jina v3.5 weights for browser inference. Converted weights use about 2.38 GB of additional disk space. Later launches reuse the files.
 
-Under **Photo embeddings**, choose **Separate image and annotation** to adjust the relative weight of pixels and annotations. **Joint image and annotation** encodes the full photo and its reviewed text together in 1 vector. Click a NASA image ID in the results table to open the original.
+The app opens with **Joint image and annotation**, **With NVIDIA Nemotron (WebGPU)**, and a minimum similarity of **0.20**. Joint mode encodes the full photo and its reviewed text together in 1 vector. Choose **Separate image and annotation** to adjust the relative weight of pixels and annotations. Click a NASA image ID in the results table to open the original.
 
 **Minimum similarity** starts at **0.20** and adjusts from −1.00 to 1.00 in steps of 0.01. The results update as you move it. The cutoff applies to the combined cosine in separate mode and the joint cosine in joint mode. At −1.00, the full embedding ranking is available. Exact NASA IDs and crew names use catalog lookups.
 
-Choose **Without reranking** for the embedding order, **With Jina v3.5** to score candidate annotations, or **With Jina m0 (WebGPU)** to score candidate photos. Both rerankers run on WebGPU in the browser and can reorder up to 12 photos that meet the cutoff. Other qualifying photos keep their embedding order.
+Choose **Without reranking** for the embedding order, **With Jina v3.5** to score candidate annotations, or **With NVIDIA Nemotron (WebGPU)** to score candidate photos. Both rerankers run on WebGPU in the browser and can reorder up to 12 photos that meet the cutoff. Other qualifying photos keep their embedding order.
 
-To enable browser m0, install `onnx` and the packages in `lunar_search/requirements.txt` in your Python environment, then run:
+To enable Nemotron, install `onnx` and the packages in `lunar_search/requirements.txt` in your Python environment, then run:
 
 ```powershell
-python .\lunar_search\export_m0.py
+python .\lunar_search\export_nemotron.py
 ```
 
-The exporter verifies Jina’s checkpoint and saves the FP16 graphs and external weights in the local model cache. Open or reload the search page and select the WebGPU option. The export runs on CPU and generates about 4.42 GB of weights. During a search the browser reads the candidate photos from the local server and runs the vision tower, decoder, and scoring head locally on WebGPU.
+The exporter verifies NVIDIA’s Nemotron-3.5-Rerank-1B-BF16 checkpoint and writes about 3.11 GB of FP16 ONNX weights to the local model cache. Reload the search page after exporting. The browser resizes each full frame to a maximum of 560 pixels along its longest edge, then runs the vision tower, language tower, and scoring head in a WebGPU worker.
 
 ## Review the annotations
 

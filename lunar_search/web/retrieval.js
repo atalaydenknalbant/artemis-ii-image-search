@@ -53,7 +53,7 @@ export function rankSearch(prepared,imageWeight=.5,minimumScore=defaultMinimumSc
 }
 
 export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
-  if(!["v3.5","m0-webgpu"].includes(reranker) || !ranking.plan.architecture || !ranking.qualified.length)
+  if(!["v3.5","nemotron"].includes(reranker) || !ranking.plan.architecture || !ranking.qualified.length)
     return ranking;
   const head=ranking.qualified.slice(0,shortlistSize);
   const query=ranking.plan.text;
@@ -61,8 +61,8 @@ export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
   const previous=cache?.get(reranker);
   let scores=previous?.scores;
   if(!previous || previous.query!==query || previous.ids!==ids) {
-    if(reranker==="m0-webgpu") {
-      const {scorePhotos}=await import("./rerank-m0-webgpu.js");
+    if(reranker==="nemotron") {
+      const {scorePhotos}=await import("./photo-reranker-client.js");
       scores=await scorePhotos(query,head.map(({photo})=>photo.id),onStatus);
     } else {
       scores=await scoreList(query,head.map(({photo})=>photo.annotation),onStatus);

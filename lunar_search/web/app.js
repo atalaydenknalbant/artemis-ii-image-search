@@ -136,8 +136,8 @@ function displayResults() {
     }
     if(groups.length!==count) detail+=" · "+number(groups.length)+" groups";
     if(plan.reranker) {
-      const model=plan.reranker==="m0-webgpu"?"m0 WebGPU":plan.reranker;
-      detail+=" · First "+plan.rerankedCount+" reordered by Jina "+model;
+      const model=plan.reranker==="nemotron"?"NVIDIA Nemotron":"Jina v3.5";
+      detail+=" · First "+plan.rerankedCount+" reordered by "+model;
     }
   }
   el("rank-info").textContent=detail;
@@ -344,7 +344,12 @@ document.addEventListener("keydown",event=>{
 });
 dialog.addEventListener("close",()=>{activeGroup=null;el("full").removeAttribute("src");});
 ensureIndex().then(data=>{
-  el("embedding-architecture").querySelector('option[value="joint"]').disabled=!data.manifest.joint;
+  const architecture=el("embedding-architecture");
+  architecture.querySelector('option[value="joint"]').disabled=!data.manifest.joint;
+  if(!data.manifest.joint && architecture.value==="joint") {
+    architecture.value="separate";
+    updateArchitectureControls();
+  }
   renderCrew(data);
   renderExamples();
   renderArchive(data);

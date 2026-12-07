@@ -39,14 +39,14 @@
             <label class="mode-control">Photo embeddings
               <select id="embedding-architecture">
                 <option value="separate">Separate image and annotation</option>
-                <option value="joint" disabled>Joint image and annotation</option>
+                <option value="joint" selected disabled>Joint image and annotation</option>
               </select>
             </label>
             <label class="mode-control">Ranking
               <select id="reranker">
                 <option value="off">Without reranking</option>
                 <option value="v3.5">With Jina v3.5</option>
-                <option value="m0-webgpu">With Jina m0 (WebGPU)</option>
+                <option value="nemotron" selected>With NVIDIA Nemotron (WebGPU)</option>
               </select>
             </label>
             <label class="weight-control" id="weight-control">

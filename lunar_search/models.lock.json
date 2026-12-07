@@ -50,21 +50,21 @@
       "weights_sha256": "82971b0239299bd84dcaf772ace79d4467a62b54ab069e2462cedb3fb0c2d0f8"
     }
   },
-  "rerankerm0": {
-    "repo": "jinaai/jina-reranker-m0",
-    "revision": "94bfe0aeb2d4dd7978362699cddd5893d4e0adc8",
+  "nemotron": {
+    "repo": "nvidia/Nemotron-3.5-Rerank-1B-BF16",
+    "revision": "3beced21c39e9b7749480654af0a73fa9b343d4d",
     "files": {
-      "model.safetensors": {
-        "size": 4889523546,
-        "hash": "1d0a7b5fd0966512850481633159f357450dc738665870c9ac4f2b2da252f5e2"
+      "model-00001-of-00001.safetensors": {
+        "size": 3109475696,
+        "hash": "ffc7b90154df177bc29f4612fe006d399d548adcbb5f5eb97ec8b133c060c29f"
       },
       "tokenizer.json": {
-        "size": 11420371,
-        "hash": "091aa7594dc2fcfbfa06b9e3c22a5f0562ac14f30375c13af7309407a0e67b8a"
+        "size": 17077723,
+        "hash": "541bd0794d6befaeb1c68899c51ee47ff082898ab3cd9f45b6a7edafb2d3757e"
       },
       "tokenizer_config.json": {
-        "size": 3281,
-        "hash": "b504016a257c3c8e0b5a3725a05ce85674b778f4"
+        "size": 21263,
+        "hash": "14d1dfa7ca98378ced7c436d69ecaca35e6d9701"
       }
     }
   }

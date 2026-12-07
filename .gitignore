@@ -13,7 +13,7 @@
 !/lunar_search/build_image_index.py
 !/lunar_search/catalog.py
 !/lunar_search/export_reranker.py
-!/lunar_search/export_m0.py
+!/lunar_search/export_nemotron.py
 !/lunar_search/export_text_small.py
 !/lunar_search/public_assets.py
 !/lunar_search/serve.py
@@ -37,7 +37,9 @@
 !/lunar_search/web/query-plan.js
 !/lunar_search/web/query.js
 !/lunar_search/web/rerank35.js
-!/lunar_search/web/rerank-m0-webgpu.js
+!/lunar_search/web/rerank-nemotron.js
+!/lunar_search/web/photo-reranker-client.js
+!/lunar_search/web/photo-reranker-worker.js
 !/lunar_search/web/retrieval.js
 !/lunar_search/web/sequences.js
 !/lunar_search/web/visual-search.js
