@@ -20,6 +20,8 @@ Try `Long bright rays spreading outward from Ohm crater`, `A wristwatch floating
 
 ## Review the annotations
 
+In the search results, open a photo labeled **Matched crop** and choose **View matched crop** to inspect the area that matched your description. Choose **View full photo** to see its surroundings.
+
 ```powershell
 .\Proposal\Annotations\start_image_review.bat
 ```
@@ -32,6 +34,7 @@ Use **←** and **→** to step through the photographs, or enter a NASA ID. The
 | --- | --- |
 | Collection | 11,341 exposures with 109 annotation columns. The crew camera collection contributes 10,329 images and Orion cameras contribute 1,012. |
 | Active search index | 11,235 unit vectors with 768 values per photo. The float32 vector matrix occupies 34.51 MB. |
+| Photo region index | 44,940 overlapping crops encoded from original pixels. The float16 vectors occupy 69.03 MB. Regional color measurements occupy 1.21 MB. |
 | Archived exposures | 99 white frames and 7 frames obscured by glare. |
 
 GPT-6.2 Astra drafted descriptions, and human reviewers corrected or flagged details. Jina v5 Omni Nano encodes each photograph together with its final annotation. In the browser, Jina v5 Text Nano compares a search with the full photo index. Jina Reranker v2 checks descriptions and source passages. A visible object can qualify through the image embedding even when the annotation omits its name. Open a result to see the photograph and the evidence behind the match. [Technical methods](Architecture/Methods.md) · [Index manifest](lunar_search/index/manifest.json) · [Browser model revisions](lunar_search/models.lock.json)

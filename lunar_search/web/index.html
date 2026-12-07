@@ -100,9 +100,10 @@
     <button id="next-frame" type="button" aria-keyshortcuts="ArrowRight">Next frame</button>
   </nav>
   <div class="dialog-content">
-    <div class="photo-stage"><img id="full" alt=""></div>
+    <div class="photo-stage"><img id="full" alt=""><canvas id="region-view" role="img" hidden></canvas></div>
     <div class="photo-notes">
       <p id="meta"></p><p id="description"></p><p id="cosine"></p>
+      <button id="toggle-region" type="button" aria-controls="region-view" aria-pressed="false" hidden>View matched crop</button>
       <p class="links"><a id="original" target="_blank" rel="noopener">Open original</a><a id="nasa" target="_blank" rel="noopener">NASA image</a><a id="proof" target="_blank" rel="noopener" hidden></a></p>
       <details><summary>Full indexed annotation</summary><p id="annotation"></p></details>
     </div>

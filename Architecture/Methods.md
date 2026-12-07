@@ -26,6 +26,14 @@ For widely represented subjects, the browser compares the distribution of simila
 
 The bundled English vocabulary contains WordNet word forms, noun definitions, irregular inflections and noun relationships under the Princeton WordNet 3.0 license. Likely misspellings can return 0 results. The search leaves the submitted text in the input and never substitutes a spelling candidate. [Bundled vocabulary and license](../lunar_search/web/visual-lexicon.json.gz) · [Princeton WordNet license](https://wordnet.princeton.edu/license-and-commercial-use)
 
+## Searching regions of a photo
+
+The offline builder verifies each original, then encodes 4 overlapping corner crops using the same Jina Omni Nano revision as the full photo index. Each crop spans 60% of the width and height. The processor receives RGB pixels and a document prefix. The builder resizes each crop onto a 32 pixel grid with a budget of 256 visual tokens. The browser uses its existing query model to search the resulting 768 dimensional vectors. Both the vectors and the regional color measurements are bound to the photo catalog by checksum. [Region index builder](../lunar_search/build_regions.py)
+
+For eligible descriptive searches, the browser compares the wording, a photographic prompt and the component phrases against the same region. When a description names a color, the browser measures how much of the crop has a corresponding hue or neutral tone. Up to 10 qualifying exposures enter the reranker shortlist. A qualifying region can appear independently of the annotation score. Opening the matched crop shows the exact region used for retrieval. The window can include several objects. [Region scoring](../lunar_search/web/regions.js) · [Search thresholds](../lunar_search/web/search-policy.json)
+
+For compound queries that lack a chromatic color cue, the region search also looks up a noun from the wording and compares its crop similarity with the distribution across the archive. This limits matches that resemble a requested shape but have weak evidence for the object itself.
+
 ## Example in the diagram
 
 The query “Long bright rays spreading outward from Ohm crater” produced 68 candidates. The 3 highest supported relevance scores were 0.627 for ART002E009585, 0.394 for ART002E010014, and 0.287 for ART002E010009. The cutoff was 0.507 and ART002E009585 qualified. NASA’s preliminary science report identifies Ohm crater and its extended rays in that exposure. These numbers describe this query on the published index. [Original NASA image](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e009585_nkd5015_prc_v01.png) · [NASA report, figure 5.17A](https://assets.science.nasa.gov/content/dam/science/missions/artemis/artemis-ii-prelimsci-report-/Artemis%20II_Preliminary%20Science%20Report.pdf#page=61)

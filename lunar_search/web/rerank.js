@@ -11,9 +11,14 @@ export function loadSearchPolicy() {
     if (!response.ok) throw new Error("Could not read the search threshold.");
     const p = await response.json();
     const v=p.visual;
+    const r=p.regions;
+    const regionFields=["minimum_cosine","minimum_component","minimum_composite","minimum_peak","max_score_drop",
+      "minimum_color_coverage","object_lift","context_floor","object_score_drop"];
     const visualFields=["literal_anchor","photo_anchor","photo_floor","focus_floor","semantic_support","evidence_lift",
       "tag_support","visual_fraction","corroborated_fraction","broad_median","group_agreement","group_lift"];
-    if (p.schema !== 3 || !v || visualFields.some(k=>!Number.isFinite(v[k]) || v[k]<0 || v[k]>1) ||
+    if (p.schema !== 3 || !r || !Number.isInteger(r.shortlist) || r.shortlist<1 ||
+        regionFields.some(k=>!Number.isFinite(r[k]) || r[k]<0 || r[k]>1) ||
+        !v || visualFields.some(k=>!Number.isFinite(v[k]) || v[k]<0 || v[k]>1) ||
         !Number.isFinite(v.group_spread) || v.group_spread<=0 || !Number.isInteger(v.minimum_clarity) || v.minimum_clarity<0 ||
         !Number.isInteger(p.source_shortlist) || p.source_shortlist < 0 ||
         !(p.source_tie_margin >= 0 && p.source_tie_margin <= 1) || !(p.subject_minimum >= 0 && p.subject_minimum <= 1) || !(p.minimum_score >= 0 && p.minimum_score <= 1) ||

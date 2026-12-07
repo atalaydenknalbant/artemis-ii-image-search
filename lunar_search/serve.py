@@ -26,7 +26,7 @@ from public_assets import (
 WEB = HERE / "web"
 RUNTIME = HERE / "node_modules" / "onnxruntime-web" / "dist"
 TOKENIZER = HERE / "node_modules" / "@huggingface" / "tokenizers" / "dist" / "tokenizers.mjs"
-SEARCH_API_VERSION = 2
+SEARCH_API_VERSION = 3
 
 
 class Resources:
@@ -102,7 +102,7 @@ class Resources:
             return WEB / "visual-lexicon.json.gz", False
         if url in ("/assets/artemis-ii-patch.png", "/assets/nasa-insignia.png", "/assets/earthset-ART002E009288.webp"):
             return WEB / url[1:], False
-        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/rerank.js", "/retrieval.js", "/visual-search.js", "/sequences.js", "/search-policy.json", "/search-language.json", "/style.css"):
+        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/rerank.js", "/retrieval.js", "/visual-search.js", "/regions.js", "/sequences.js", "/search-policy.json", "/search-language.json", "/style.css"):
             return WEB / url[1:], False
         if url == "/vendor/tokenizers.mjs":
             return TOKENIZER, True
@@ -123,7 +123,7 @@ class Resources:
                 return model_dir("text") / suffix, True
         if url == "/index/manifest.json":
             return self.index / "manifest.json", False
-        if re.fullmatch(r"/index/(vectors\.[a-f0-9]{20}\.f32|(?:photos|sequences)\.[a-f0-9]{20}\.json)", url):
+        if re.fullmatch(r"/index/(vectors\.[a-f0-9]{20}\.f32|regions\.[a-f0-9]{20}\.f16|colors\.[a-f0-9]{20}\.u8|(?:photos|sequences)\.[a-f0-9]{20}\.json)", url):
             return self.index / url.rsplit("/", 1)[1], True
         match = re.fullmatch(r"/(image|preview)/(ART002E[0-9]{6})", url)
         if match and match[2] in self.photos:

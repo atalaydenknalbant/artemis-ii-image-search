@@ -3,6 +3,7 @@ import {encodeQuery,loadQueryModel} from "./query.js";
 import {eligiblePhotos,planQuery,shortlist,visualIntent,words} from "./query-plan.js";
 import {applyThreshold,loadSearchPolicy,rerank} from "./rerank.js";
 import {loadVocabulary, mergeVisualMatches, spellingIssue, visualEvidence} from "./visual-search.js";
+import {combineRegionMatches, regionCandidates} from "./regions.js";
 
 export async function searchPhotos(index,query,onStatus=()=>{},options={}) {
   const plan=planQuery(index,query);
@@ -42,6 +43,10 @@ export async function searchPhotos(index,query,onStatus=()=>{},options={}) {
   }
   const pool=new Map(selected.map(h=>[h.row,byRow.get(h.row)]));
   if(visual) for(const h of visualCandidates(visual))pool.set(h.row,h);
+  const regionIntent=index.manifest.regions && options.regions!==false && !visual?.broad &&
+    (intent || visualIntent(index,query,plan,true));
+  const regions=regionIntent ? await regionCandidates(index,query.trim().toLowerCase(),eligible,policy.regions,onStatus) : null;
+  for(const hit of regions?.matches??[]) pool.set(hit.row,byRow.get(hit.row));
   const before=performance.now();
   const visualPlan=(view,hits)=>({...plan,evidenceText:view.evidenceText,evidenceRows:new Set(hits.map(h=>h.photo.id))});
   const ranked=await rerank(visual?visualPlan(visual,visualCandidates(visual)):plan,[...pool.values()],onStatus,policy);
@@ -53,7 +58,8 @@ export async function searchPhotos(index,query,onStatus=()=>{},options={}) {
     const extra=await rerank(visualPlan(visual,head),head,onStatus,policy);
     evidence=ranked.concat(extra);
   }
-  const qualified=visual ? await mergeVisualMatches(intent,visual,all,evidence,confirmed,policy.visual,onStatus) : confirmed;
+  const existing=visual ? await mergeVisualMatches(intent,visual,all,evidence,confirmed,policy.visual,onStatus) : confirmed;
+  const qualified=combineRegionMatches(existing,regions);
   return {plan,policy,hits:qualified,qualified,ranked,all,eligible,
     rerankingMs:performance.now()-before,shortlistMs:before-start};
 }

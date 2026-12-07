@@ -39,6 +39,27 @@ async function checkHash(buffer,asset) {
   return hash===asset.sha256;
 }
 
+// The region matrix is loaded only by descriptive searches. Its version can
+// change independently of the catalog and joint matrix already in IndexedDB.
+export async function loadRegionAsset(asset, cacheKey) {
+  let db;
+  try {
+    try {
+      db=await openStore();
+      const entry=await transaction(db,"readonly",store=>store.get(cacheKey));
+      if(entry?.sha256===asset.sha256 && await checkHash(entry.buffer,asset)) return entry.buffer;
+    } catch { /* In-memory search also works with browser storage disabled. */ }
+    const buffer=await checkedBuffer("/index/"+asset.file);
+    if(!await checkHash(buffer,asset)) throw new Error("Region index checksum failed. Reload the search.");
+    if(db) {
+      try {
+        await transaction(db,"readwrite",store=>store.put({sha256:asset.sha256,buffer},cacheKey));
+      } catch { /* Storage quota does not affect this search. */ }
+    }
+    return buffer;
+  } finally { if(db) db.close(); }
+}
+
 async function readExposures(index) {
   const asset = index.manifest.sequences;
   if (!asset) return {members:new Map(), clarity:null};

@@ -7,6 +7,18 @@
   "max_score_drop": 0.12,
   "source_tie_margin": 0.05,
   "subject_minimum": 0.5,
+  "regions": {
+    "shortlist": 10,
+    "minimum_cosine": 0.27,
+    "minimum_component": 0.18,
+    "minimum_composite": 0.27,
+    "minimum_peak": 0.30,
+    "max_score_drop": 0.095,
+    "minimum_color_coverage": 0.012,
+    "object_lift": 0.65,
+    "context_floor": 0.12,
+    "object_score_drop": 0.035
+  },
   "visual": {
     "literal_anchor": 0.37,
     "photo_anchor": 0.39,

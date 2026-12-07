@@ -22,6 +22,8 @@
 !/lunar_search/index/photos.*.json
 !/lunar_search/index/sequences.*.json
 !/lunar_search/index/vectors.*.f32
+!/lunar_search/index/regions.*.f16
+!/lunar_search/index/colors.*.u8
 /lunar_search/web/*
 !/lunar_search/web/*.js
 !/lunar_search/web/*.css

@@ -226,9 +226,9 @@ export function eligiblePhotos(ordered, plan) {
   return pictured.length ? pictured : eligible;
 }
 
-export function visualIntent(index, query, plan) {
+export function visualIntent(index, query, plan, allowUnseen=false) {
   if (plan.identifier || plan.crewPerson || plan.names.length || plan.excluded.length || plan.watchScope.length ||
-      plan.holder || plan.heldObject || plan.rearView || plan.unknownHead || !plan.weights.length) return null;
+      plan.holder || plan.heldObject || plan.rearView || (plan.unknownHead && !allowUnseen) || !plan.weights.length) return null;
   const phrase = words(query)
     .replace(/^(?:(?:show|find)(?: me)? )?(?:(?:all|some|a|an|the) )?(?:photos?|pictures?|images?|photographs?) (?:of|showing) /, "")
     .replace(/^(?:show|find)(?: me)? /, "").replace(/^(?:a|an|the) /, "");
@@ -241,7 +241,7 @@ export function visualIntent(index, query, plan) {
     .map(s=>s.trim().split(/\s+/).filter(w=>w && !stop.has(w))).filter(c=>c.length);
   const unknownHeads=clauses.map(c=>c.at(-1)).filter(w=>!dict.counts.has(term(w)));
   const known=plan.weights.some(([token])=>dict.counts.has(token));
-  if (clauses.length>1 && !known) return null;
+  if (clauses.length>1 && !known && !allowUnseen) return null;
   return {phrase, terms:plan.weights.map(([token])=>token), simple:clauses.length===1 && plan.weights.length<=3,
     focus:known && unknownHeads.length ? unknownHeads.join(" ") : "",
     attested:plan.weights.every(([token])=>dict.counts.has(token))};

@@ -2,6 +2,7 @@ import { loadIndex, loadSequenceMembership } from "./index-cache.js";
 import { searchPhotos } from "./retrieval.js";
 import { groupMatches } from "./sequences.js";
 import { crewDirectory } from "./query-plan.js";
+import {regionName} from "./regions.js";
 
 const el=id=>document.getElementById(id);
 const number=value=>value.toLocaleString("en-US");
@@ -12,6 +13,7 @@ let currentSearch=null;
 let resultGroups=[], resultPage=0;
 const pageSize=128;
 function visualLabel(hit) {
+  if(hit.visualBasis==="region")return "Photo region match";
   if(hit.visualBasis==="tag")return "Visual tag match";
   if(hit.visualBasis==="group")return "Related visual subjects";
   return "Visual similarity";
@@ -30,6 +32,31 @@ function displayFrame(position) {
   const photo=activeGroup.frames[position], hit=activeGroup.matches.get(photo.id);
   el("detail-title").textContent=photo.id;
   const full=document.createElement("img");
+  const toggle=el("toggle-region"), canvas=el("region-view");
+  toggle.hidden=!hit?.region;
+  toggle.disabled=true;
+  toggle.setAttribute("aria-pressed","false");
+  toggle.textContent="View matched crop";
+  canvas.hidden=true;
+  if(hit?.region) {
+    const corner=hit.region.corner;
+    full.addEventListener("load",()=>{
+      if(full===el("full"))toggle.disabled=false;
+    },{once:true});
+    toggle.onclick=()=>{
+      const zoom=canvas.hidden;
+      if(zoom) {
+        const w=Math.round(full.naturalWidth*.6), h=Math.round(full.naturalHeight*.6);
+        const scale=Math.min(1,1400/Math.max(w,h));
+        canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+        canvas.getContext("2d").drawImage(full,corner%2?full.naturalWidth-w:0,corner>=2?full.naturalHeight-h:0,w,h,0,0,canvas.width,canvas.height);
+        canvas.setAttribute("aria-label",regionName(corner)+" crop of "+photo.id);
+      }
+      full.hidden=zoom;canvas.hidden=!zoom;
+      toggle.textContent=zoom?"View full photo":"View matched crop";
+      toggle.setAttribute("aria-pressed",String(zoom));
+    };
+  } else toggle.onclick=null;
   full.id="full";full.alt=photo.description;full.src="/image/"+photo.id;
   el("full").replaceWith(full);
   el("meta").textContent=[photo.camera,photo.utc].filter(Boolean).join(" · ");
@@ -38,6 +65,7 @@ function displayFrame(position) {
   if(hit?.crewName)matchText=(hit.proof?"NASA’s photo caption names ":"The project annotation names ")+hit.crewName+".";
   else if(hit?.visualMatch)matchText=visualLabel(hit)+" · Image and annotation cosine "+hit.score.toFixed(3);
   else if(hit)matchText=hit.identifier ? "Exact NASA image ID" : "Search match · "+hit.relevance.toFixed(3)+"   |   Image and annotation cosine · "+hit.score.toFixed(3);
+  if(hit?.region)matchText+=" · "+regionName(hit.region.corner)+" crop cosine "+hit.region.cosine.toFixed(3);
   el("cosine").textContent=matchText;
   const proof=el("proof"),source=hit?.proof??photo.sources?.[0];proof.hidden=!source;
   if(source){proof.href=source.url;proof.textContent=source.label;}else{proof.removeAttribute("href");proof.textContent="";}
@@ -67,9 +95,10 @@ function renderPage() {
     const id=document.createElement("span");id.className="id";id.textContent=p.id;
     const desc=document.createElement("span");desc.className="clip";desc.textContent=p.description;
     body.append(id,desc);
-    if(group.cover.visualMatch) {
+    if(group.cover.visualMatch || group.cover.region) {
       const basis=document.createElement("span");
-      basis.className="match-basis";basis.textContent=visualLabel(group.cover);
+      basis.className="match-basis";
+      basis.textContent=group.cover.region ? "Matched crop · "+regionName(group.cover.region.corner) : visualLabel(group.cover);
       body.append(basis);
     }
     if(count>1){

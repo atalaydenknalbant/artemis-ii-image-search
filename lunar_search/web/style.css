@@ -132,6 +132,9 @@ dialog::backdrop { background: #0b1322cc; }
 .dialog-content { display: grid; grid-template-columns: 1.6fr 1fr; }
 .photo-stage { background: #070b10; display: grid; align-content: center; }
 #full { display: block; width: 100%; height: min(65vh,650px); object-fit: contain; }
+#region-view { display: block; width: 100%; height: min(65vh,650px); object-fit: contain; }
+.photo-stage [hidden], #toggle-region[hidden] { display: none; }
+#toggle-region { margin: 4px 0 10px; }
 .photo-notes { padding: 21px; min-width: 0; overflow-wrap: anywhere; }
 #description { margin: 12px 0; }
 .links { display: flex; flex-wrap: wrap; gap: 7px 16px; margin: 16px 0; }
@@ -183,6 +186,6 @@ dialog::backdrop { background: #0b1322cc; }
   #sequence-nav { gap: 5px; padding: 8px; }
   #sequence-nav button { font-size: 13px; padding: 5px 8px; }
   #frame-position { font-size: 13px; }
-  #full { height: min(48dvh,420px); }
+  #full, #region-view { height: min(48dvh,420px); }
   .photo-notes { padding: 15px; }
 }
