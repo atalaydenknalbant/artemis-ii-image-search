@@ -21,12 +21,11 @@ from public_assets import (
     DEFAULT_ANNOTATIONS, DEFAULT_INDEX, HERE, LOCAL, SPECS,
     DownloadError, cached_download, has_checksum, model_dir, prepare_search_runtime,
 )
-from rerank_m0 import ImageReranker
 
 WEB = HERE / "web"
 RUNTIME = HERE / "node_modules" / "onnxruntime-web" / "dist"
 TOKENIZER = HERE / "node_modules" / "@huggingface" / "tokenizers" / "dist" / "tokenizers.mjs"
-SEARCH_API_VERSION = 12
+SEARCH_API_VERSION = 13
 
 
 class Resources:
@@ -35,7 +34,6 @@ class Resources:
         self.index = index.resolve()
         self.photos = {}
         self.remote = {}
-        self.image_reranker = ImageReranker()
         if fetch_originals:
             self.cache = Path(os.environ.get("ARTEMIS_ORIGINALS_CACHE") or (LOCAL / "originals"))
         manifest = json.loads((self.index / "manifest.json").read_bytes())
@@ -141,45 +139,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.respond(head=False)
-
-    def do_POST(self):
-        if urlsplit(self.path).path != "/api/rerank-m0":
-            self.send_error(404)
-            return
-        port = self.server.server_port
-        host = self.headers.get("Host")
-        if host not in {f"127.0.0.1:{port}", f"localhost:{port}"} or self.headers.get("Origin", f"http://{host}") != f"http://{host}":
-            self.respond_json(403, {"error": "Image reranking is available from the local search page."})
-            return
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if self.headers.get_content_type() != "application/json" or not 0 < length <= 65536:
-                raise ValueError
-            payload = json.loads(self.rfile.read(length))
-            query, ids = payload["query"], payload["ids"]
-            if (not isinstance(query, str) or not 0 < len(query.strip()) <= 8192
-                    or not isinstance(ids, list) or not 0 < len(ids) <= 12
-                    or not all(isinstance(photo_id, str) and photo_id in self.resources.photos for photo_id in ids)
-                    or len(set(ids)) != len(ids)):
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            self.respond_json(400, {"error": "Send a query and up to 12 distinct archive photo IDs."})
-            return
-        try:
-            paths = [self.resources.original(photo_id) for photo_id in ids]
-            scores = self.resources.image_reranker.score(query.strip(), paths)
-        except (OSError, RuntimeError, ValueError, ImportError) as error:
-            self.respond_json(503, {"error": f"Jina m0 could not rerank these photos. {error}"})
-        else:
-            self.respond_json(200, {"scores": scores})
-
-    def respond_json(self, code, payload):
-        data = json.dumps(payload).encode()
-        try:
-            self.headers_for(code, "application/json", len(data), False)
-            self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
 
     def respond(self, head):
         url = unquote(urlsplit(self.path).path)

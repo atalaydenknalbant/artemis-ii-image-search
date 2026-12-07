@@ -16,7 +16,6 @@
 !/lunar_search/export_m0.py
 !/lunar_search/export_text_small.py
 !/lunar_search/public_assets.py
-!/lunar_search/rerank_m0.py
 !/lunar_search/serve.py
 !/lunar_search/start_search.bat
 !/lunar_search/requirements.txt

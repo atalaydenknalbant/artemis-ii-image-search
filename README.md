@@ -26,7 +26,7 @@ Under **Photo embeddings**, choose **Separate image and annotation** to adjust t
 
 **Minimum similarity** starts at **0.20** and adjusts from −1.00 to 1.00 in steps of 0.01. The results update as you move it. The cutoff applies to the combined cosine in separate mode and the joint cosine in joint mode. At −1.00, the full embedding ranking is available. Exact NASA IDs and crew names use catalog lookups.
 
-Choose **Without reranking** for the embedding order or **With Jina v3.5** to score candidate annotations on WebGPU. Choose **With Jina m0 (WebGPU)** to score candidate photos in the browser or **With Jina m0 (local CUDA)** to score them on the local server. Each reranker can reorder up to 12 photos that meet the cutoff. Other qualifying photos keep their embedding order.
+Choose **Without reranking** for the embedding order, **With Jina v3.5** to score candidate annotations, or **With Jina m0 (WebGPU)** to score candidate photos. Both rerankers run on WebGPU in the browser and can reorder up to 12 photos that meet the cutoff. Other qualifying photos keep their embedding order.
 
 To enable browser m0, install `onnx` and the packages in `lunar_search/requirements.txt` in your Python environment, then run:
 
@@ -35,8 +35,6 @@ python .\lunar_search\export_m0.py
 ```
 
 The exporter verifies Jina’s checkpoint and saves the FP16 graphs and external weights in the local model cache. Open or reload the search page and select the WebGPU option. The export runs on CPU and generates about 4.42 GB of weights. During a search the browser reads the candidate photos from the local server and runs the vision tower, decoder, and scoring head locally on WebGPU.
-
-For CUDA m0, use a Python environment with CUDA enabled PyTorch, Transformers 5.17, and the packages in `lunar_search/requirements.txt`. Stop any running search server, activate that environment, and run the same launcher. On first use m0 downloads and verifies about 4.90 GB of files. The local server keeps the model in GPU memory for later searches.
 
 ## Review the annotations
 

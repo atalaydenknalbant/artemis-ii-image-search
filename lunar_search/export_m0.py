@@ -1,13 +1,13 @@
 """Export the pinned m0 photo reranker as independently loadable FP16 ONNX stages."""
 import json
 import tempfile
+from urllib.parse import quote
 
 import numpy as np
 from onnx import TensorProto as T, helper as H, numpy_helper as N
 
 from export_reranker import tensor_layout
-from public_assets import SPECS
-from rerank_m0 import fetch_checkpoint
+from public_assets import SPECS, cached_download, model_dir
 
 
 class Graph:
@@ -159,9 +159,14 @@ def decoder(g, start, stop):
 
 
 def main():
-    source = fetch_checkpoint() / "model.safetensors"
     spec = SPECS["rerankerm0"]
-    target = source.parent / "webgpu"
+    checkpoint = model_dir("rerankerm0")
+    for name, asset in spec["files"].items():
+        url = f"https://huggingface.co/{spec['repo']}/resolve/{spec['revision']}/{quote(name)}"
+        algorithm = "sha256" if len(asset["hash"]) == 64 else "git-blob"
+        cached_download(checkpoint / name, url, asset["size"], asset["hash"], algorithm)
+    source = checkpoint / "model.safetensors"
+    target = checkpoint / "webgpu"
     target.mkdir(exist_ok=True)
     layout, offset = tensor_layout(source)
     stages = [("vision0",vision,0,16),("vision1",vision,16,32),("words",words)]

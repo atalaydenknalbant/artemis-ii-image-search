@@ -52,21 +52,8 @@ export function rankSearch(prepared,imageWeight=.5,minimumScore=defaultMinimumSc
   return {plan:{...prepared.plan,architecture:joint?"joint":"separate",imageWeight:joint?undefined:w,minimumScore:cutoff},qualified};
 }
 
-async function scoreImages(query,head,onStatus) {
-  onStatus(`Comparing ${head.length} photos with Jina m0 on local CUDA…`);
-  const response=await fetch("/api/rerank-m0",{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({query,ids:head.map(({photo})=>photo.id)})
-  });
-  const payload=await response.json();
-  if(!response.ok) throw new Error(payload.error || "Jina m0 is unavailable.");
-  if(!Array.isArray(payload.scores) || payload.scores.length!==head.length || !payload.scores.every(Number.isFinite))
-    throw new Error("Jina m0 returned invalid scores.");
-  return payload.scores;
-}
-
 export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
-  if(!["v3.5","m0","m0-webgpu"].includes(reranker) || !ranking.plan.architecture || !ranking.qualified.length)
+  if(!["v3.5","m0-webgpu"].includes(reranker) || !ranking.plan.architecture || !ranking.qualified.length)
     return ranking;
   const head=ranking.qualified.slice(0,shortlistSize);
   const query=ranking.plan.text;
@@ -78,8 +65,7 @@ export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
       const {scorePhotos}=await import("./rerank-m0-webgpu.js");
       scores=await scorePhotos(query,head.map(({photo})=>photo.id),onStatus);
     } else {
-      scores=reranker==="m0" ? await scoreImages(query,head,onStatus) :
-        await scoreList(query,head.map(({photo})=>photo.annotation),onStatus);
+      scores=await scoreList(query,head.map(({photo})=>photo.annotation),onStatus);
     }
     cache?.set(reranker,{query,ids,scores});
   }

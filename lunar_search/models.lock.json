@@ -54,41 +54,9 @@
     "repo": "jinaai/jina-reranker-m0",
     "revision": "94bfe0aeb2d4dd7978362699cddd5893d4e0adc8",
     "files": {
-      "added_tokens.json": {
-        "size": 392,
-        "hash": "caa81304af029feb531f1fe80a096dc539ea0153"
-      },
-      "chat_template.jinja": {
-        "size": 808,
-        "hash": "2b2edf64f65ed9413e2e9a38b841225cc33758e5"
-      },
-      "config.json": {
-        "size": 1159,
-        "hash": "9e494229a341e044318052b3d7db8c78adbf7ae0"
-      },
-      "generation_config.json": {
-        "size": 261,
-        "hash": "f4cec95badccaadda5ccb87944d9a6f174f713e4"
-      },
-      "merges.txt": {
-        "size": 1671853,
-        "hash": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
-      },
       "model.safetensors": {
         "size": 4889523546,
         "hash": "1d0a7b5fd0966512850481633159f357450dc738665870c9ac4f2b2da252f5e2"
-      },
-      "modeling.py": {
-        "size": 10115,
-        "hash": "db47a079682fe723b307651139a63aad4497e8a5"
-      },
-      "preprocessor_config.json": {
-        "size": 314,
-        "hash": "e054b5619d20bec7b6cc5fd20dc6033b331abac9"
-      },
-      "special_tokens_map.json": {
-        "size": 613,
-        "hash": "ac23c0aaa2434523c494330aeb79c58395378103"
       },
       "tokenizer.json": {
         "size": 11420371,
@@ -97,10 +65,6 @@
       "tokenizer_config.json": {
         "size": 3281,
         "hash": "b504016a257c3c8e0b5a3725a05ce85674b778f4"
-      },
-      "vocab.json": {
-        "size": 2776833,
-        "hash": "4783fe10ac3adce15ac8f358ef5462739852c569"
       }
     }
   }
