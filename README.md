@@ -4,6 +4,12 @@ Find NASA Artemis II photographs by describing a lunar feature, an object, or a 
 
 ![Browser search for a bracelet at Orion’s window, with the same photograph retrieved using separate and joint embeddings](media/search-demo.gif)
 
+## Architecture
+
+![Separate image and annotation embeddings and a joint embedding for the same NASA photo, with query encoding, similarity filtering, and optional reranking](Architecture/01%20system%20architecture.png)
+
+For the Ohm crater query shown in the figure, photo `ART002E009585` ranked 41st with equal image and annotation weights and 4th with joint encoding. Both ranks were measured before reranking. [Technical methods](Architecture/Methods.md)
+
 ## Run on Windows
 
 Install Python 3.12 and Node.js 22.12 or later with npm. Open the search in Chrome or Edge with hardware acceleration and WebGPU support for `shader-f16`.
@@ -34,6 +40,6 @@ Use **←** and **→** to step through the photographs, or enter a NASA ID. The
 
 ## Data and retrieval
 
-The active index covers 11,235 photographs. The separate mode uses an image matrix from Omni Small and an annotation matrix from Text Small. The joint mode uses 1 Omni Small matrix. Each vector has 1,024 values. The 3 matrices total 138.06 MB, and the browser fetches the matrices for the selected mode. Both modes encode queries with Text Small on WebGPU. [Technical methods](Architecture/Methods.md) · [Index manifest](lunar_search/index/manifest.json) · [Model revisions](lunar_search/models.lock.json)
+The active index covers 11,235 photographs. The separate mode uses an image matrix from Omni Small and an annotation matrix from Text Small. The joint mode uses 1 Omni Small matrix. Each vector has 1,024 values. The 3 matrices total 138.06 MB, and the browser fetches the matrices for the selected mode. Both modes encode queries with Text Small on WebGPU. [Index manifest](lunar_search/index/manifest.json) · [Model revisions](lunar_search/models.lock.json)
 
 Photographs and mission records come from NASA. [Artemis II PDS archive](https://pds-geosciences.wustl.edu/missions/artemis2/index.htm) · [Lunar science reports](https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/)
