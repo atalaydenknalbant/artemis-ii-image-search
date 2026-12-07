@@ -1,41 +1,106 @@
 {
   "text": {
-    "repo": "jinaai/jina-embeddings-v5-text-nano-retrieval",
-    "revision": "ac5d898c8d382b17167c33e5c8af644a3519b47d",
+    "repo": "jinaai/jina-embeddings-v5-text-small-retrieval",
+    "directory": "text-small",
+    "revision": "6856e76bb72982e58de0620458a4e8b3614da340",
     "files": {
       "tokenizer.json": {
-        "size": 17210235,
-        "hash": "98d4a1d32152d6cedf85b5e88f3b205106dca1fe72aaab34e0ac13c238421069"
+        "size": 11422654,
+        "hash": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
       },
       "tokenizer_config.json": {
-        "size": 487,
-        "hash": "a725773687db825cecf31b595378121b76b1d517"
+        "size": 670,
+        "hash": "73afefe02cd0b7efa81fbcebcabb056669c09c8c"
       },
-      "onnx/model_fp16.onnx": {
-        "size": 91921,
-        "hash": "028918f8c20e4f858dfcdf41e950f24194862c25422fd2d0299286855b446f06"
-      },
-      "onnx/model_fp16.onnx_data": {
-        "size": 424580608,
-        "hash": "1564cc224352ff170df0d861bfa4f50f3a8c7f9f88b253420fff286d0ebc3b51"
+      "model.safetensors": {
+        "size": 1192133232,
+        "hash": "0362107c2b13e18284c5152c4d4f667a4dec4665abdfe4f5e43a9bb799ba2276"
       }
+    },
+    "converted": {
+      "graph_sha256": "4247346bc0749daa72495d74bc2a59381a1c07329338153a5ab0e6431aedcdbd",
+      "weights_bytes": 1192099840,
+      "weights_sha256": "05599db2771f5fffb002f007367fc38b4b986be0f43d1f4468f027b89b2746c9"
     }
   },
-  "reranker": {
-    "repo": "jinaai/jina-reranker-v2-base-multilingual",
-    "revision": "9cfeff2df7d40d1b78e75e5e9cebec92a99813c9",
+  "reranker35": {
+    "repo": "jinaai/jina-reranker-v3.5",
+    "revision": "e8a93f33f0b22108f8c2364f8484ce3422552fbc",
     "files": {
       "tokenizer.json": {
-        "size": 17082734,
-        "hash": "3a56def25aa40facc030ea8b0b87f3688e4b3c39eb8b45d5702b3a1300fe2a20"
+        "size": 11423225,
+        "hash": "4e95945ab0cef486709f760b81efcc7a6e75747f9165d13ead29159737455803"
       },
       "tokenizer_config.json": {
-        "size": 1148,
-        "hash": "541c2896a738767b6757bd4254a9f9ded6ebf1c4"
+        "size": 10723,
+        "hash": "3ef92c4049184e21017c3e8c7de88921bfbba453"
       },
-      "onnx/model_fp16.onnx": {
-        "size": 557164815,
-        "hash": "4ad94bcc1d7313ec5f76e18de8ffa7469e3f34b76810b8fd7206619b9cde1bc4"
+      "config.json": {
+        "size": 1516,
+        "hash": "de22a7a575b649ae96abf98a6ce719936b744737"
+      },
+      "model.safetensors": {
+        "size": 1193708152,
+        "hash": "50c684b703a1770389cd2992c6ca3c5f76ad0a270e975374c182cde3e5dfb6fe"
+      }
+    },
+    "converted": {
+      "graph_sha256": "01f6708a61e012a044f1f062e6b40aff661f3ef90a486356b5c476bf81618b3e",
+      "weights_bytes": 1193672704,
+      "weights_sha256": "82971b0239299bd84dcaf772ace79d4467a62b54ab069e2462cedb3fb0c2d0f8"
+    }
+  },
+  "rerankerm0": {
+    "repo": "jinaai/jina-reranker-m0",
+    "revision": "94bfe0aeb2d4dd7978362699cddd5893d4e0adc8",
+    "files": {
+      "added_tokens.json": {
+        "size": 392,
+        "hash": "caa81304af029feb531f1fe80a096dc539ea0153"
+      },
+      "chat_template.jinja": {
+        "size": 808,
+        "hash": "2b2edf64f65ed9413e2e9a38b841225cc33758e5"
+      },
+      "config.json": {
+        "size": 1159,
+        "hash": "9e494229a341e044318052b3d7db8c78adbf7ae0"
+      },
+      "generation_config.json": {
+        "size": 261,
+        "hash": "f4cec95badccaadda5ccb87944d9a6f174f713e4"
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "hash": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      "model.safetensors": {
+        "size": 4889523546,
+        "hash": "1d0a7b5fd0966512850481633159f357450dc738665870c9ac4f2b2da252f5e2"
+      },
+      "modeling.py": {
+        "size": 10115,
+        "hash": "db47a079682fe723b307651139a63aad4497e8a5"
+      },
+      "preprocessor_config.json": {
+        "size": 314,
+        "hash": "e054b5619d20bec7b6cc5fd20dc6033b331abac9"
+      },
+      "special_tokens_map.json": {
+        "size": 613,
+        "hash": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      "tokenizer.json": {
+        "size": 11420371,
+        "hash": "091aa7594dc2fcfbfa06b9e3c22a5f0562ac14f30375c13af7309407a0e67b8a"
+      },
+      "tokenizer_config.json": {
+        "size": 3281,
+        "hash": "b504016a257c3c8e0b5a3725a05ce85674b778f4"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "hash": "4783fe10ac3adce15ac8f358ef5462739852c569"
       }
     }
   }

@@ -10,8 +10,7 @@
 /Proposal/Annotations/artemis2_image_annotations.csv -text -whitespace
 /lunar_search/index/*.json -text
 *.f32 binary
-*.f16 binary
-*.u8 binary
+*.onnx binary
 *.png binary
 *.gif binary
 *.gz binary

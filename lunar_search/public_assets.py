@@ -23,15 +23,16 @@ SPECS = json.loads((HERE / "models.lock.json").read_bytes())
 
 def model_dir(role):
     base = Path(os.environ.get("ARTEMIS_MODELS") or (LOCAL / "models"))
-    return base / role / SPECS[role]["revision"]
+    spec = SPECS[role]
+    return base / spec.get("directory",role) / spec["revision"]
 
 
 def image_python():
     """Use the active interpreter or install the pinned Pillow into the project environment."""
     requirements = HERE / "requirements.txt"
-    package, pinned = requirements.read_text(encoding="utf-8").strip().split("==")
+    packages = dict(line.split("==") for line in requirements.read_text(encoding="utf-8").splitlines() if line.strip())
     try:
-        if importlib.metadata.version(package) == pinned:
+        if all(importlib.metadata.version(name)==version for name,version in packages.items()):
             return sys.executable
     except importlib.metadata.PackageNotFoundError:
         pass
@@ -39,8 +40,8 @@ def image_python():
     python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if not python.is_file():
         subprocess.run([sys.executable, "-m", "venv", str(environment)], check=True)
-    probe = "import importlib.metadata as m,sys; sys.exit(m.version(sys.argv[1]) != sys.argv[2])"
-    current = subprocess.run([str(python), "-c", probe, package, pinned], capture_output=True)
+    probe = "import importlib.metadata as m,json,sys; sys.exit(any(m.version(k)!=v for k,v in json.loads(sys.argv[1]).items()))"
+    current = subprocess.run([str(python), "-c", probe, json.dumps(packages)], capture_output=True)
     if current.returncode:
         subprocess.run([str(python), "-m", "pip", "install", "-r", str(requirements)], check=True)
     return str(python)
@@ -67,6 +68,8 @@ def prepare_search_runtime():
             subprocess.run([npm, "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=HERE, check=True)
             break
     for role, spec in SPECS.items():
+        if role == "rerankerm0":
+            continue
         for name, asset in spec["files"].items():
             path = model_dir(role) / name
             if not path.is_file():
@@ -74,6 +77,35 @@ def prepare_search_runtime():
             url = f"https://huggingface.co/{spec['repo']}/resolve/{spec['revision']}/{quote(name)}"
             algorithm = "sha256" if len(asset["hash"]) == 64 else "git-blob"
             cached_download(path, url, asset["size"], asset["hash"], algorithm)
+    text = SPECS["text"]["converted"]
+    text_dir = model_dir("text")
+    text_graph = HERE / "text_small_fp16.onnx"
+    if not text_graph.is_file() or hashlib.sha256(text_graph.read_bytes()).hexdigest()!=text["graph_sha256"]:
+        raise RuntimeError("The Text Small ONNX graph does not match the release.")
+    text_weights = text_dir / "onnx" / "model_fp16.onnx_data"
+    if not has_checksum(text_weights,text["weights_bytes"],text["weights_sha256"],"sha256"):
+        subprocess.run([str(python),"-B",str(HERE/"export_text_small.py"),str(text_dir)],check=True)
+        if not has_checksum(text_weights,text["weights_bytes"],text["weights_sha256"],"sha256"):
+            raise RuntimeError("Converted Text Small weights failed verification.")
+
+    spec = SPECS["reranker35"]["converted"]
+    directory = model_dir("reranker35")
+    graph = HERE / "reranker35.onnx"
+    if not graph.is_file() or hashlib.sha256(graph.read_bytes()).hexdigest()!=spec["graph_sha256"]:
+        raise RuntimeError("The v3.5 ONNX graph does not match the release.")
+    # Keep a standalone ONNX bundle with its external data in the same directory.
+    standalone = directory / "model.onnx"
+    if not has_checksum(standalone,graph.stat().st_size,spec["graph_sha256"],"sha256"):
+        with NamedTemporaryFile(dir=directory,delete=False) as tmp:
+            tmp.write(graph.read_bytes())
+        try:
+            os.replace(tmp.name, standalone)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    if not has_checksum(directory/"weights.bin",spec["weights_bytes"],spec["weights_sha256"],"sha256"):
+        subprocess.run([str(python),"-B",str(HERE/"export_reranker.py"),"--source",str(directory)],check=True)
+        if not has_checksum(directory/"weights.bin",spec["weights_bytes"],spec["weights_sha256"],"sha256"):
+            raise RuntimeError("Converted v3.5 weights failed verification.")
     return python
 
 

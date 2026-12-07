@@ -1,23 +1,17 @@
 import { loadIndex, loadSequenceMembership } from "./index-cache.js";
-import { searchPhotos } from "./retrieval.js";
+import { prepareSearch, rankSearch, rerankSearch } from "./retrieval.js";
 import { groupMatches } from "./sequences.js";
 import { crewDirectory } from "./query-plan.js";
-import {regionName} from "./regions.js";
 
 const el=id=>document.getElementById(id);
 const number=value=>value.toLocaleString("en-US");
 const dialog=el("detail");
+const weightPresets=document.querySelectorAll("[data-image-weight]");
 let indexPromise, memberships, busy=false;
 let activeGroup=null, frameIndex=0;
-let currentSearch=null;
+let currentSearch=null, rankingTicket=0, rankingTimer, weightFrame, rerankQueue=Promise.resolve();
 let resultGroups=[], resultPage=0;
 const pageSize=128;
-function visualLabel(hit) {
-  if(hit.visualBasis==="region")return "Photo region match";
-  if(hit.visualBasis==="tag")return "Visual tag match";
-  if(hit.visualBasis==="group")return "Related visual subjects";
-  return "Visual similarity";
-}
 function status(text, error=false) {
   el("status").textContent=text;
   el("status").dataset.error=String(error);
@@ -32,40 +26,19 @@ function displayFrame(position) {
   const photo=activeGroup.frames[position], hit=activeGroup.matches.get(photo.id);
   el("detail-title").textContent=photo.id;
   const full=document.createElement("img");
-  const toggle=el("toggle-region"), canvas=el("region-view");
-  toggle.hidden=!hit?.region;
-  toggle.disabled=true;
-  toggle.setAttribute("aria-pressed","false");
-  toggle.textContent="View matched crop";
-  canvas.hidden=true;
-  if(hit?.region) {
-    const corner=hit.region.corner;
-    full.addEventListener("load",()=>{
-      if(full===el("full"))toggle.disabled=false;
-    },{once:true});
-    toggle.onclick=()=>{
-      const zoom=canvas.hidden;
-      if(zoom) {
-        const w=Math.round(full.naturalWidth*.6), h=Math.round(full.naturalHeight*.6);
-        const scale=Math.min(1,1400/Math.max(w,h));
-        canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
-        canvas.getContext("2d").drawImage(full,corner%2?full.naturalWidth-w:0,corner>=2?full.naturalHeight-h:0,w,h,0,0,canvas.width,canvas.height);
-        canvas.setAttribute("aria-label",regionName(corner)+" crop of "+photo.id);
-      }
-      full.hidden=zoom;canvas.hidden=!zoom;
-      toggle.textContent=zoom?"View full photo":"View matched crop";
-      toggle.setAttribute("aria-pressed",String(zoom));
-    };
-  } else toggle.onclick=null;
   full.id="full";full.alt=photo.description;full.src="/image/"+photo.id;
   el("full").replaceWith(full);
   el("meta").textContent=[photo.camera,photo.utc].filter(Boolean).join(" · ");
   el("description").textContent=photo.description;
   let matchText="Neighboring exposure in this sequence";
   if(hit?.crewName)matchText=(hit.proof?"NASA’s photo caption names ":"The project annotation names ")+hit.crewName+".";
-  else if(hit?.visualMatch)matchText=visualLabel(hit)+" · Image and annotation cosine "+hit.score.toFixed(3);
-  else if(hit)matchText=hit.identifier ? "Exact NASA image ID" : "Search match · "+hit.relevance.toFixed(3)+"   |   Image and annotation cosine · "+hit.score.toFixed(3);
-  if(hit?.region)matchText+=" · "+regionName(hit.region.corner)+" crop cosine "+hit.region.cosine.toFixed(3);
+  else if(hit?.identifier)matchText="Exact NASA image ID";
+  else if(hit) {
+    const joint=currentSearch.plan.architecture==="joint";
+    matchText="Rank "+number(hit.rank)+(joint?" · Joint cosine ":" · Combined ")+hit.score.toFixed(4);
+    if(!joint) matchText+=" · Annotation "+hit.documentScore.toFixed(4)+" · Image "+hit.pixelScore.toFixed(4);
+    if(Number.isFinite(hit.relevance)) matchText+=" · Reranker "+hit.relevance.toFixed(4);
+  }
   el("cosine").textContent=matchText;
   const proof=el("proof"),source=hit?.proof??photo.sources?.[0];proof.hidden=!source;
   if(source){proof.href=source.url;proof.textContent=source.label;}else{proof.removeAttribute("href");proof.textContent="";}
@@ -95,10 +68,10 @@ function renderPage() {
     const id=document.createElement("span");id.className="id";id.textContent=p.id;
     const desc=document.createElement("span");desc.className="clip";desc.textContent=p.description;
     body.append(id,desc);
-    if(group.cover.visualMatch || group.cover.region) {
+    if(group.cover.rank) {
       const basis=document.createElement("span");
       basis.className="match-basis";
-      basis.textContent=group.cover.region ? "Matched crop · "+regionName(group.cover.region.corner) : visualLabel(group.cover);
+      basis.textContent="#"+number(group.cover.rank)+" · "+group.cover.score.toFixed(4);
       body.append(basis);
     }
     if(count>1){
@@ -117,57 +90,159 @@ function renderPage() {
   el("next-results").disabled=resultPage+1>=pages;
   el("welcome").hidden=true;
   el("empty").hidden=groups.length>0;
-  el("results-title").textContent=groups.length ? "Matching photos" : "No matching photos";
+  el("results-title").textContent=!groups.length?"No matching photos":
+    currentSearch.plan.architecture?"Ranked photos":"Matching photos";
   el("results-section").hidden=false;
   document.body.classList.add("has-results");
 }
+function displayFusion(ranking) {
+  const measured=Boolean(ranking.plan.architecture), joint=ranking.plan.architecture==="joint";
+  el("annotation-score-column").hidden=el("image-score-column").hidden=joint;
+  el("score-column").textContent=joint?"Joint cosine":"Combined";
+  el("fusion-preview").hidden=!measured || !ranking.qualified.length;
+  el("fusion-rows").replaceChildren(...(measured?ranking.qualified.slice(0,4).map(hit=>{
+    const row=document.createElement("tr"), first=document.createElement("td"), link=document.createElement("button");
+    link.type="button";link.textContent=hit.photo.id;
+    link.addEventListener("click",()=>showDetail(groupMatches([hit],new Map())[0]));
+    first.append(link);row.append(first);
+    for(const value of joint?[hit.score]:[hit.documentScore,hit.pixelScore,hit.score]){
+      const cell=document.createElement("td");
+      cell.textContent=value.toFixed(4);
+      row.append(cell);
+    }
+    return row;
+  }):[]));
+}
+
 function displayResults() {
-  if (!currentSearch) return;
-  const {data,qualified,plan,policy}=currentSearch;
-  const grouped=el("group-sequences").checked;
-  const groups=groupMatches(qualified,grouped && memberships ? memberships : new Map());
+  if(!currentSearch) return;
+  const {qualified,plan}=currentSearch;
+  const groups=groupMatches(qualified,el("group-sequences").checked && memberships ? memberships : new Map());
   const count=qualified.length;
   const counts=count===groups.length
     ? number(count)+(count===1 ? " match" : " matches")
     : number(count)+" matching photos in "+number(groups.length)+(groups.length===1 ? " result" : " results");
   let detail;
-  if (plan.spelling) detail="Check the spelling of “"+plan.spelling.word+"”.";
-  else if (plan.identifier) detail="NASA image ID · "+plan.identifier;
-  else if (plan.crewPerson) detail=plan.crewPerson.name+" · "+counts;
+  if(plan.spelling) detail="Check the spelling of “"+plan.spelling.word+"”.";
+  else if(plan.identifier) detail="NASA image ID · "+plan.identifier;
+  else if(plan.crewPerson) detail=plan.crewPerson.name+" · "+counts;
+  else if(!plan.architecture) detail="0 matches";
   else {
-    const visualCount=qualified.filter(hit=>hit.visualMatch).length;
-    detail=number(data.photos.length)+" photos searched · "+counts+
-      (visualCount?" · "+number(visualCount)+" from visual and subject evidence":" · Minimum text relevance "+policy.minimum_score.toFixed(2));
-    if (plan.displayTags.length) detail+=" · "+plan.displayTags.join(plan.any?" or ":" and ");
-    if (plan.excludedLabels.length) detail+=" · Excluding "+plan.excludedLabels.join(", ");
+    detail=number(count)+" of "+number(currentSearch.data.photos.length)+" photos at similarity ≥ "+plan.minimumScore.toFixed(2);
+    if(plan.architecture==="joint") detail+=" · 1 Omni Small vector per photo";
+    else {
+      const rate=Math.round(plan.imageWeight*100);
+      detail+=" · "+(100-rate)+"% annotation · "+rate+"% image";
+    }
+    if(groups.length!==count) detail+=" · "+number(groups.length)+" groups";
+    if(plan.reranker) detail+=" · First "+plan.rerankedCount+" reordered by Jina "+plan.reranker;
   }
   el("rank-info").textContent=detail;
+  if(plan.architecture && !count) el("empty").textContent="Lower the minimum similarity or try another query.";
   el("group-control").hidden=!memberships || !qualified.some(hit=>memberships.has(hit.photo.id));
+  displayFusion(currentSearch);
   resultGroups=groups;resultPage=0;renderPage();
 }
+
+function updateWeights() {
+  const value=el("image-weight").valueAsNumber;
+  el("annotation-weight").textContent=(100-value)+"%";
+  el("image-percentage").textContent=value+"%";
+  el("image-weight").setAttribute("aria-valuetext",value+"% image, "+(100-value)+"% annotation");
+  for(const button of weightPresets) {
+    button.setAttribute("aria-pressed",String(Number(button.dataset.imageWeight)===value));
+  }
+  return value/100;
+}
+
+function updateArchitectureControls() {
+  const joint=el("embedding-architecture").value==="joint";
+  el("weight-control").hidden=el("weight-presets").hidden=joint;
+}
+
+function refreshRanking(delay=0) {
+  const weight=updateWeights(), search=currentSearch;
+  const minimumScore=el("minimum-score").valueAsNumber;
+  el("minimum-score-value").value=minimumScore.toFixed(2);
+  if(!search || busy) return;
+  const ticket=++rankingTicket;
+  clearTimeout(rankingTimer);
+  const ranking=rankSearch(search.prepared,weight,minimumScore), reranker=el("reranker").value;
+  Object.assign(search,ranking);displayResults();
+  const label=ranking.plan.spelling?"Spelling check":ranking.plan.identifier?"Archive lookup":
+    ranking.plan.crewPerson?"Crew catalog":"WebGPU · Text Small and Omni Small";
+  const idle=label+" · "+search.data.cache+search.sequenceStatus;
+  if(!ranking.plan.architecture || !ranking.qualified.length || reranker==="off"){
+    status(idle);
+    return;
+  }
+  status("Embedding results shown while reranking…");
+  rankingTimer=setTimeout(()=>{
+    rerankQueue=rerankQueue.then(async()=>{
+      if(ticket!==rankingTicket) return;
+      try {
+        const revised=await rerankSearch(ranking,reranker,message=>{if(ticket===rankingTicket)status(message);},search.rerankCache);
+        if(ticket!==rankingTicket) return;
+        Object.assign(search,revised);displayResults();status(idle);
+      } catch(error) {
+        if(ticket===rankingTicket) status("Embedding results shown. "+(error.message||String(error)),true);
+      }
+    });
+  },delay);
+}
+
 async function submit(query) {
   if(busy||!query.trim())return;
-  busy=true;el("submit").disabled=true;el("search-form").setAttribute("aria-busy","true");
+  busy=true;
+  ++rankingTicket;clearTimeout(rankingTimer);
+  el("submit").disabled=el("embedding-architecture").disabled=true;
+  el("search-form").setAttribute("aria-busy","true");
   try {
     const data=await ensureIndex();
     status("Searching the photo archive…");
-    const {qualified,plan,policy}=await searchPhotos(data,query,status);
+    const prepared=await prepareSearch(data,query,status,el("embedding-architecture").value), plan=prepared.plan;
     let sequenceStatus="";
-    if(qualified.length && !memberships){
+    if((prepared.photos || prepared.lookup?.length) && !memberships){
       try {memberships=await loadSequenceMembership(data);}
       catch {sequenceStatus=" · Sequence data unavailable";}
     }
-    el("empty").textContent=plan.spelling ? "Enter a complete search term." : plan.identifier ? "No active photo with this ID in the downloaded PDS collection." : "Try a visible object, a crew member, or a lunar feature.";
-    currentSearch={data,qualified,plan,policy};
-    displayResults();
-    status((plan.spelling?"Spelling check":plan.identifier?"Archive lookup":plan.crewPerson?"Crew catalog":"WebGPU")+" · "+data.cache+sequenceStatus);
+    el("empty").textContent=plan.spelling?"Enter a complete search term.":plan.identifier?
+      "No active photo with this ID in the downloaded PDS collection.":"Try a visible object, a crew member, or a lunar feature.";
+    currentSearch={data,prepared,sequenceStatus,rerankCache:new Map()};
   } catch(error) {
     currentSearch=null;document.body.classList.remove("has-results");
     el("results-section").hidden=true;el("welcome").hidden=false;
-    status(error.message || String(error),true);
-  } finally {busy=false;el("submit").disabled=false;el("search-form").removeAttribute("aria-busy");}
+    status(error.message||String(error),true);
+  } finally {
+    busy=false;el("submit").disabled=el("embedding-architecture").disabled=false;
+    el("search-form").removeAttribute("aria-busy");
+  }
+  if(currentSearch) refreshRanking();
 }
-el("search-form").addEventListener("submit",event=>{event.preventDefault();submit(el("query").value)});
+
+el("search-form").addEventListener("submit",event=>{event.preventDefault();submit(el("query").value);});
+el("embedding-architecture").addEventListener("change",()=>{
+  updateArchitectureControls();
+  if(currentSearch || el("status").dataset.error==="true") {
+    const query=el("query").value.trim()||currentSearch?.prepared.plan.text;
+    if(query){el("query").value=query;submit(query);}
+  }
+});
+function sliderChanged(){
+  if(!weightFrame) weightFrame=requestAnimationFrame(()=>{
+    weightFrame=undefined;
+    refreshRanking(200);
+  });
+}
+el("image-weight").addEventListener("input",sliderChanged);
+el("minimum-score").addEventListener("input",sliderChanged);
+el("reranker").addEventListener("change",()=>refreshRanking());
+for(const button of weightPresets) button.addEventListener("click",()=>{
+  el("image-weight").value=button.dataset.imageWeight;
+  refreshRanking();
+});
+updateWeights();
+updateArchitectureControls();
 const narrow=matchMedia("(max-width: 620px)");
 function setSearchHint() {
   el("query").placeholder=narrow.matches?"Describe a photo":"Describe a photo or lunar feature";
@@ -179,6 +254,11 @@ function queryButton(query, className) {
   button.type="button";button.className=className;button.textContent=query;
   button.addEventListener("click",()=>{if(!busy){el("query").value=query;submit(query);}});
   return button;
+}
+
+function sampleCatalog(items, count) {
+  const size = Math.min(count, items.length);
+  return Array.from({length:size}, (_, i) => items[Math.floor((i + 0.5) * items.length / size)]);
 }
 
 function renderExamples() {
@@ -208,6 +288,27 @@ function renderExamples() {
   more.addEventListener("click",()=>expand(more.getAttribute("aria-expanded")!=="true"));
 }
 
+function renderArchive(data) {
+  const samples = sampleCatalog(data.photos, 3);
+  el("archive-samples").replaceChildren(...samples.map(photo => {
+    const link = document.createElement("a");
+    link.href = "/image/" + photo.id;
+    link.target = "_blank";
+    link.rel = "noopener";
+    const image = document.createElement("img");
+    image.src = "/preview/" + photo.id;
+    image.alt = photo.description;
+    image.decoding = "async";
+    const title = document.createElement("strong");
+    title.textContent = photo.tags.find(tag => !tag.includes(":")) || photo.camera;
+    const id = document.createElement("span");
+    id.className = "photo-id";
+    id.textContent = photo.id;
+    link.append(image, title, id);
+    return link;
+  }));
+}
+
 function renderCrew(data) {
   const people=[...crewDirectory(data).byName.values()].sort((a,b)=>a.name.split(" ").at(-1).localeCompare(b.name.split(" ").at(-1)));
   el("crew-list").replaceChildren(...people.map(person=>{
@@ -228,7 +329,6 @@ el("result-page").addEventListener("change",event=>{
   if(Number.isInteger(page) && page>=1 && page<=pages) resultPage=page-1;
   renderPage();
 });
-renderExamples();
 el("close").addEventListener("click",()=>dialog.close());
 el("previous-frame").addEventListener("click",()=>displayFrame(frameIndex-1));
 el("next-frame").addEventListener("click",()=>displayFrame(frameIndex+1));
@@ -241,6 +341,9 @@ document.addEventListener("keydown",event=>{
 });
 dialog.addEventListener("close",()=>{activeGroup=null;el("full").removeAttribute("src");});
 ensureIndex().then(data=>{
+  el("embedding-architecture").querySelector('option[value="joint"]').disabled=!data.manifest.joint;
   renderCrew(data);
+  renderExamples();
+  renderArchive(data);
   if(!busy && !currentSearch)status(number(data.photos.length)+" photos · "+data.cache);
 }).catch(error=>status(error.message,true));

@@ -28,12 +28,46 @@
       <div class="search">
         <h1 id="title">Lunar image <span>search</span></h1>
         <p class="intro">Search by crew member, lunar feature, or NASA image ID.</p>
-        <form id="search-form" role="search">
-          <label class="sr" for="query">Describe a photo or lunar feature</label>
-          <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-          <input id="query" type="search" autocomplete="off" placeholder="Describe a photo or lunar feature" required>
-          <button type="submit" id="submit">Search</button>
-        </form>
+        <div class="query-controls">
+          <form id="search-form" role="search">
+            <label class="sr" for="query">Describe a photo or lunar feature</label>
+            <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+            <input id="query" type="search" autocomplete="off" placeholder="Describe a photo or lunar feature" required>
+            <button type="submit" id="submit">Search</button>
+          </form>
+          <div class="model-controls">
+            <label class="mode-control">Photo embeddings
+              <select id="embedding-architecture">
+                <option value="separate">Separate image and annotation</option>
+                <option value="joint" disabled>Joint image and annotation</option>
+              </select>
+            </label>
+            <label class="mode-control">Ranking
+              <select id="reranker">
+                <option value="off">Without reranking</option>
+                <option value="v3.5">With Jina v3.5</option>
+                <option value="m0">With Jina m0 (local CUDA)</option>
+              </select>
+            </label>
+            <label class="weight-control" id="weight-control">
+              <span class="weight-labels">
+                <span class="annotation-weight-label">Annotation <output id="annotation-weight" for="image-weight">50%</output></span>
+                <span class="image-weight-label">Image <output id="image-percentage" for="image-weight">50%</output></span>
+              </span>
+              <input type="range" id="image-weight" min="0" max="100" value="50" step="1" aria-label="Image similarity weight">
+            </label>
+            <div class="weight-presets" id="weight-presets" role="group" aria-label="Embedding comparison presets">
+              <button type="button" data-image-weight="0" aria-pressed="false">Annotation only</button>
+              <button type="button" data-image-weight="50" aria-pressed="true">Balanced</button>
+              <button type="button" data-image-weight="100" aria-pressed="false">Image only</button>
+            </div>
+            <div class="minimum-control">
+              <label for="minimum-score">Minimum similarity</label>
+              <input type="range" id="minimum-score" min="-1" max="1" step="0.01" value="0.20">
+              <output id="minimum-score-value" for="minimum-score">0.20</output>
+            </div>
+          </div>
+        </div>
       </div>
       <a class="image-caption" href="/image/ART002E009288" target="_blank" rel="noopener">
         Earth at the lunar horizon <span class="photo-id">ART002E009288</span>
@@ -59,20 +93,7 @@
 
     <section id="welcome" class="archive" aria-labelledby="archive-title">
       <h2 id="archive-title">From the archive</h2>
-      <div class="highlights">
-        <a href="/image/ART002E020028" target="_blank" rel="noopener">
-          <img src="/preview/ART002E020028" alt="The dark floor of Orientale basin inside a ring of lunar mountains" decoding="async">
-          <strong>Orientale basin</strong><span class="photo-id">ART002E020028</span>
-        </a>
-        <a href="/image/ART002E025427" target="_blank" rel="noopener">
-          <img src="/preview/ART002E025427" alt="Multicolored beads floating beside an Orion window with Earth beyond" decoding="async">
-          <strong>Beads at Orion’s window</strong><span class="photo-id">ART002E025427</span>
-        </a>
-        <a href="/image/ART002E025236" target="_blank" rel="noopener">
-          <img src="/preview/ART002E025236" alt="A star field containing Regulus and Alphard" decoding="async">
-          <strong>Regulus and Alphard</strong><span class="photo-id">ART002E025236</span>
-        </a>
-      </div>
+      <div class="highlights" id="archive-samples"></div>
     </section>
 
     <section id="results-section" hidden aria-labelledby="results-title">
@@ -81,6 +102,13 @@
         <label id="group-control" class="group-control"><input id="group-sequences" type="checkbox" checked>Group sequences</label>
       </div>
       <p id="rank-info" class="result-meta"></p>
+      <div id="fusion-preview" class="fusion-preview" hidden>
+        <table class="fusion-table">
+          <caption>Top 4 exposures</caption>
+          <thead><tr><th scope="col">NASA image ID</th><th scope="col" id="annotation-score-column">Annotation</th><th scope="col" id="image-score-column">Image</th><th scope="col" id="score-column">Combined</th></tr></thead>
+          <tbody id="fusion-rows"></tbody>
+        </table>
+      </div>
       <nav id="result-pages" aria-label="Search result pages" hidden>
         <button id="previous-results" type="button">Previous page</button>
         <label>Page <input id="result-page" type="number" min="1" step="1" aria-label="Result page">
@@ -100,10 +128,9 @@
     <button id="next-frame" type="button" aria-keyshortcuts="ArrowRight">Next frame</button>
   </nav>
   <div class="dialog-content">
-    <div class="photo-stage"><img id="full" alt=""><canvas id="region-view" role="img" hidden></canvas></div>
+    <div class="photo-stage"><img id="full" alt=""></div>
     <div class="photo-notes">
       <p id="meta"></p><p id="description"></p><p id="cosine"></p>
-      <button id="toggle-region" type="button" aria-controls="region-view" aria-pressed="false" hidden>View matched crop</button>
       <p class="links"><a id="original" target="_blank" rel="noopener">Open original</a><a id="nasa" target="_blank" rel="noopener">NASA image</a><a id="proof" target="_blank" rel="noopener" hidden></a></p>
       <details><summary>Full indexed annotation</summary><p id="annotation"></p></details>
     </div>

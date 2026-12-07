@@ -10,7 +10,6 @@ import re
 import shutil
 import subprocess
 import sys
-from collections import defaultdict
 from tempfile import NamedTemporaryFile
 from threading import Lock
 from urllib.parse import unquote, urlsplit
@@ -22,11 +21,12 @@ from public_assets import (
     DEFAULT_ANNOTATIONS, DEFAULT_INDEX, HERE, LOCAL, SPECS,
     DownloadError, cached_download, has_checksum, model_dir, prepare_search_runtime,
 )
+from rerank_m0 import ImageReranker
 
 WEB = HERE / "web"
 RUNTIME = HERE / "node_modules" / "onnxruntime-web" / "dist"
 TOKENIZER = HERE / "node_modules" / "@huggingface" / "tokenizers" / "dist" / "tokenizers.mjs"
-SEARCH_API_VERSION = 3
+SEARCH_API_VERSION = 11
 
 
 class Resources:
@@ -35,6 +35,7 @@ class Resources:
         self.index = index.resolve()
         self.photos = {}
         self.remote = {}
+        self.image_reranker = ImageReranker()
         if fetch_originals:
             self.cache = Path(os.environ.get("ARTEMIS_ORIGINALS_CACHE") or (LOCAL / "originals"))
         manifest = json.loads((self.index / "manifest.json").read_bytes())
@@ -42,15 +43,8 @@ class Resources:
         catalog = self.index / spec["file"]
         if catalog.parent != self.index or digest(catalog) != spec["sha256"]:
             raise ValueError("Invalid published photo catalog.")
-        groups = defaultdict(list)
-        for position, row in enumerate(read_csv_catalog(self.annotations, json.loads(catalog.read_bytes()))):
+        for row in read_csv_catalog(self.annotations, json.loads(catalog.read_bytes())):
             self.photos[row["id"]] = row["path"]
-            for field in ("visible_bodies", "crew_members"):
-                values = row[field]
-                if values:
-                    groups[(field, None)].append(position)
-                for value in values:
-                    groups[(field, value)].append(position)
             if fetch_originals:
                 url = urlsplit(row["url"])
                 if (url.scheme != "https" or url.netloc != "pds-imaging.jpl.nasa.gov" or url.query or url.fragment
@@ -59,10 +53,6 @@ class Resources:
                         or url.path.rsplit("/",1)[1] != row["path"].name):
                     raise ValueError(f"Unexpected NASA image URL for {row['id']}")
                 self.remote[row["id"]] = (row["url"],row["size"],row["md5"],Lock())
-        self.visual_groups = json.dumps({
-            "catalog": spec["sha256"],
-            "groups": [{"field": field, "value": value, "rows": rows} for (field, value), rows in groups.items()],
-        }, separators=(",", ":")).encode()
 
     def original(self, photo_id):
         local = self.photos[photo_id]
@@ -102,28 +92,31 @@ class Resources:
             return WEB / "visual-lexicon.json.gz", False
         if url in ("/assets/artemis-ii-patch.png", "/assets/nasa-insignia.png", "/assets/earthset-ART002E009288.webp"):
             return WEB / url[1:], False
-        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/rerank.js", "/retrieval.js", "/visual-search.js", "/regions.js", "/sequences.js", "/search-policy.json", "/search-language.json", "/style.css"):
+        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/retrieval.js", "/rerank35.js", "/visual-search.js", "/sequences.js", "/style.css"):
             return WEB / url[1:], False
         if url == "/vendor/tokenizers.mjs":
             return TOKENIZER, True
         if re.fullmatch(r"/runtime/ort(?:\.webgpu\.min\.mjs|-wasm-simd-threaded(?:\.[a-z0-9]+)?\.(?:mjs|wasm))", url):
             return RUNTIME / url.rsplit("/", 1)[1], True
         model = SPECS["text"]
-        reranker = SPECS["reranker"]
-        rank_prefix = "/reranker/" + reranker["revision"] + "/"
-        if url.startswith(rank_prefix):
-            suffix = url[len(rank_prefix):]
-            if suffix in {"tokenizer.json", "tokenizer_config.json", "onnx/model_fp16.onnx"}:
-                return model_dir("reranker") / suffix, True
+        spec = SPECS["reranker35"]
+        prefix35 = "/reranker35/" + spec["revision"] + "/"
+        if url.startswith(prefix35):
+            name = url[len(prefix35):]
+            if name == "model.onnx":
+                return HERE / "reranker35.onnx", False
+            if name in {"weights.bin", "tokenizer.json", "tokenizer_config.json"}:
+                return model_dir("reranker35") / name, True
         prefix = "/model/" + model["revision"] + "/"
         if url.startswith(prefix):
             suffix = url[len(prefix):]
-            if suffix in {"tokenizer.json", "tokenizer_config.json", "onnx/model_fp16.onnx",
-                          "onnx/model_fp16.onnx_data"}:
+            if suffix == "onnx/model_fp16.onnx":
+                return HERE / "text_small_fp16.onnx", True
+            if suffix in {"tokenizer.json", "tokenizer_config.json", "onnx/model_fp16.onnx_data"}:
                 return model_dir("text") / suffix, True
         if url == "/index/manifest.json":
             return self.index / "manifest.json", False
-        if re.fullmatch(r"/index/(vectors\.[a-f0-9]{20}\.f32|regions\.[a-f0-9]{20}\.f16|colors\.[a-f0-9]{20}\.u8|(?:photos|sequences)\.[a-f0-9]{20}\.json)", url):
+        if re.fullmatch(r"/index/((?:pixels|annotations|joint)\.[a-f0-9]{20}\.f32|(?:photos|sequences)\.[a-f0-9]{20}\.json)", url):
             return self.index / url.rsplit("/", 1)[1], True
         match = re.fullmatch(r"/(image|preview)/(ART002E[0-9]{6})", url)
         if match and match[2] in self.photos:
@@ -144,26 +137,58 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.respond(head=False)
 
+    def do_POST(self):
+        if urlsplit(self.path).path != "/api/rerank-m0":
+            self.send_error(404)
+            return
+        port = self.server.server_port
+        host = self.headers.get("Host")
+        if host not in {f"127.0.0.1:{port}", f"localhost:{port}"} or self.headers.get("Origin", f"http://{host}") != f"http://{host}":
+            self.respond_json(403, {"error": "Image reranking is available from the local search page."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if self.headers.get_content_type() != "application/json" or not 0 < length <= 65536:
+                raise ValueError
+            payload = json.loads(self.rfile.read(length))
+            query, ids = payload["query"], payload["ids"]
+            if (not isinstance(query, str) or not 0 < len(query.strip()) <= 8192
+                    or not isinstance(ids, list) or not 0 < len(ids) <= 12
+                    or not all(isinstance(photo_id, str) and photo_id in self.resources.photos for photo_id in ids)
+                    or len(set(ids)) != len(ids)):
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            self.respond_json(400, {"error": "Send a query and up to 12 distinct archive photo IDs."})
+            return
+        try:
+            paths = [self.resources.original(photo_id) for photo_id in ids]
+            scores = self.resources.image_reranker.score(query.strip(), paths)
+        except (OSError, RuntimeError, ValueError, ImportError) as error:
+            self.respond_json(503, {"error": f"Jina m0 could not rerank these photos. {error}"})
+        else:
+            self.respond_json(200, {"scores": scores})
+
+    def respond_json(self, code, payload):
+        data = json.dumps(payload).encode()
+        try:
+            self.headers_for(code, "application/json", len(data), False)
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
     def respond(self, head):
         url = unquote(urlsplit(self.path).path)
-        if url == "/api/visual-groups":
-            data = self.resources.visual_groups
-            self.headers_for(200, "application/json", len(data), False)
-            if not head:
-                self.wfile.write(data)
-            return
-        if url == "/api/reranker":
-            spec = SPECS["reranker"]
-            data = json.dumps({"repo": spec["repo"], "revision": spec["revision"],
-                               "graph": spec["files"]["onnx/model_fp16.onnx"]}).encode()
-            self.headers_for(200, "application/json", len(data), False)
+        if url == "/api/reranker35":
+            spec = SPECS["reranker35"]
+            data = json.dumps({"revision":spec["revision"],**spec["converted"]}).encode()
+            self.headers_for(200,"application/json",len(data),False)
             if not head:
                 self.wfile.write(data)
             return
         if url == "/api/query-model":
             model = SPECS["text"]
-            content = json.dumps({"repo": model["repo"], "revision": model["revision"], "search_api": SEARCH_API_VERSION,
-                                  "weight_bytes": model["files"]["onnx/model_fp16.onnx_data"]["size"]}).encode()
+            content = json.dumps({"repo": model["repo"], "revision": model["revision"], "search_api": SEARCH_API_VERSION, "dimensions": 1024,
+                                  "weight_bytes": model["converted"]["weights_bytes"]}).encode()
             self.headers_for(200, "application/json", len(content), False)
             if not head:
                 self.wfile.write(content)

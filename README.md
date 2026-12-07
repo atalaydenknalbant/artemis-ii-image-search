@@ -2,7 +2,7 @@
 
 Find NASA Artemis II photographs by describing a lunar feature, an object, or a scene. The browser searches 11,235 active exposures and shows each matching photograph with its description and available NASA evidence. You can also look up an exact NASA image ID or the name of a crew member pictured in a photo.
 
-![Recording of the running browser app opening the Ohm crater photograph and then a wristwatch sequence](media/search-demo.gif)
+![Browser search for a bracelet at Orion’s window, with the same photograph retrieved using separate and joint embeddings](media/search-demo.gif)
 
 ## Run on Windows
 
@@ -14,13 +14,17 @@ cd artemis-ii-image-search
 .\lunar_search\start_search.bat
 ```
 
-The launcher prepares Pillow and the JavaScript runtime, downloads the pinned browser model files on the first run (about 1.02 GB), and opens the [local search page](http://127.0.0.1:8765/). Subsequent launches reuse verified local files. The vector index ships in the repository. Missing photographs are fetched from NASA when needed and checked against their recorded size and MD5.
+The launcher verifies the pinned models and opens the [local search page](http://127.0.0.1:8765/). First launch downloads about 2.41 GB of model files and converts the Text Small and Jina v3.5 weights for browser inference. Converted weights use about 2.38 GB of additional disk space. Later launches reuse the files.
 
-Try `Long bright rays spreading outward from Ohm crater`, `A wristwatch floating in front of Earth`, or the frame ID `ART002E009585`. **More examples** displays all 10 suggested queries. **Group sequences** lets you browse related exposures together.
+Under **Photo embeddings**, choose **Separate image and annotation** to adjust the relative weight of pixels and annotations. **Joint image and annotation** encodes the full photo and its reviewed text together in 1 vector. Click a NASA image ID in the results table to open the original.
+
+**Minimum similarity** starts at **0.20** and adjusts from −1.00 to 1.00 in steps of 0.01. The results update as you move it. The cutoff applies to the combined cosine in separate mode and the joint cosine in joint mode. At −1.00, the full embedding ranking is available. Exact NASA IDs and crew names use catalog lookups.
+
+Choose **Without reranking** for the embedding order, **With Jina v3.5** to compare the query with candidate annotations on WebGPU, or **With Jina m0 (local CUDA)** to compare it with actual photos on the local server. Each reranker can reorder up to 12 photos that meet the cutoff. Other qualifying photos keep their embedding order.
+
+For m0, use a Python environment with CUDA enabled PyTorch, Transformers 5.17, and the packages in `lunar_search/requirements.txt`. Stop any running search server, activate that environment, and run the same launcher. On first use m0 downloads and verifies about 4.90 GB of files. The local server keeps the model in GPU memory for later searches.
 
 ## Review the annotations
-
-In the search results, open a photo labeled **Matched crop** and choose **View matched crop** to inspect the area that matched your description. Choose **View full photo** to see its surroundings.
 
 ```powershell
 .\Proposal\Annotations\start_image_review.bat
@@ -30,17 +34,6 @@ Use **←** and **→** to step through the photographs, or enter a NASA ID. The
 
 ## Data and retrieval
 
-| Data | Contents |
-| --- | --- |
-| Collection | 11,341 exposures with 109 annotation columns. The crew camera collection contributes 10,329 images and Orion cameras contribute 1,012. |
-| Active search index | 11,235 unit vectors with 768 values per photo. The float32 vector matrix occupies 34.51 MB. |
-| Photo region index | 44,940 overlapping crops encoded from original pixels. The float16 vectors occupy 69.03 MB. Regional color measurements occupy 1.21 MB. |
-| Archived exposures | 99 white frames and 7 frames obscured by glare. |
-
-GPT-6.2 Astra drafted descriptions, and human reviewers corrected or flagged details. Jina v5 Omni Nano encodes each photograph together with its final annotation. In the browser, Jina v5 Text Nano compares a search with the full photo index. Jina Reranker v2 checks descriptions and source passages. A visible object can qualify through the image embedding even when the annotation omits its name. Open a result to see the photograph and the evidence behind the match. [Technical methods](Architecture/Methods.md) · [Index manifest](lunar_search/index/manifest.json) · [Browser model revisions](lunar_search/models.lock.json)
-
-For ordinary descriptions, the browser can compare several meanings of a word using Princeton WordNet 3.0. It chooses the meaning that best fits the initial image results. Searches that cover much of the archive also use recorded subjects, such as celestial bodies visible in the photographs. Large result sets can be paged with or without sequence grouping. An apparent spelling error leaves the entered text in place. [Visual search implementation](lunar_search/web/visual-search.js) · [WordNet license](https://wordnet.princeton.edu/license-and-commercial-use)
-
-![Retrieval model showing the image patches, reviewed text, joint encoder, browser search and relevance cutoff](<Architecture/01 system architecture.png>)
+The active index covers 11,235 photographs. The separate mode uses an image matrix from Omni Small and an annotation matrix from Text Small. The joint mode uses 1 Omni Small matrix. Each vector has 1,024 values. The 3 matrices total 138.06 MB, and the browser fetches the matrices for the selected mode. Both modes encode queries with Text Small on WebGPU. [Technical methods](Architecture/Methods.md) · [Index manifest](lunar_search/index/manifest.json) · [Model revisions](lunar_search/models.lock.json)
 
 Photographs and mission records come from NASA. [Artemis II PDS archive](https://pds-geosciences.wustl.edu/missions/artemis2/index.htm) · [Lunar science reports](https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/)

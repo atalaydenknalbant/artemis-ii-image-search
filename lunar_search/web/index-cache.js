@@ -1,16 +1,25 @@
-import { hasTags } from "./query-plan.js";
 import { sequenceMembership } from "./sequences.js";
 
 const databaseName="artemis-lunar-search";
 const objectStore="indexes";
-const key="current";
 const exposures=new WeakMap();
 
 function openStore() {
   return new Promise((resolve,reject)=>{
-    const request=indexedDB.open(databaseName,1);
-    request.onupgradeneeded=()=>request.result.createObjectStore(objectStore);
-    request.onsuccess=()=>resolve(request.result);
+    const request=indexedDB.open(databaseName,3);
+    request.onupgradeneeded=()=>{
+      if(!request.result.objectStoreNames.contains(objectStore)) {
+        request.result.createObjectStore(objectStore);
+        return;
+      }
+      const store=request.transaction.objectStore(objectStore);
+      for(const retired of ["current","regions","regionColors","siglip","clip","vectors"]) store.delete(retired);
+    };
+    request.onsuccess=()=>{
+      const db=request.result;
+      db.onversionchange=()=>db.close();
+      resolve(db);
+    };
     request.onerror=()=>reject(request.error);
     request.onblocked=()=>reject(new Error("The index database is blocked by another tab."));
   });
@@ -39,9 +48,8 @@ async function checkHash(buffer,asset) {
   return hash===asset.sha256;
 }
 
-// The region matrix is loaded only by descriptive searches. Its version can
-// change independently of the catalog and joint matrix already in IndexedDB.
-export async function loadRegionAsset(asset, cacheKey) {
+// Each matrix has a content hash independent of the catalog and of the other matrix.
+async function loadIndexAsset(asset, cacheKey) {
   let db;
   try {
     try {
@@ -50,7 +58,7 @@ export async function loadRegionAsset(asset, cacheKey) {
       if(entry?.sha256===asset.sha256 && await checkHash(entry.buffer,asset)) return entry.buffer;
     } catch { /* In-memory search also works with browser storage disabled. */ }
     const buffer=await checkedBuffer("/index/"+asset.file);
-    if(!await checkHash(buffer,asset)) throw new Error("Region index checksum failed. Reload the search.");
+    if(!await checkHash(buffer,asset)) throw new Error("Index asset checksum failed. Reload the search.");
     if(db) {
       try {
         await transaction(db,"readwrite",store=>store.put({sha256:asset.sha256,buffer},cacheKey));
@@ -83,42 +91,39 @@ export async function loadSequenceMembership(index) {
   return (await loadExposures(index)).members;
 }
 
-async function unpack(bundle,manifest) {
-  const valid=await Promise.all([checkHash(bundle.vectors,manifest.vectors),checkHash(bundle.photos,manifest.photos)]);
-  if(valid.includes(false)) throw new Error("The local index checksum does not match its manifest.");
-  const photos=JSON.parse(new TextDecoder().decode(bundle.photos)), vectors=new Float32Array(bundle.vectors);
-  if(photos.length!==manifest.count || vectors.length!==photos.length*manifest.dimensions ||
-     new Set(photos.map(p=>p.id)).size!==photos.length) throw new Error("The image and vector rows do not align.");
-  return {photos,vectors,manifest};
+const matrices = new WeakMap();
+
+export function loadMatrix(index, kind) {
+  const asset = index.manifest[kind];
+  if (!asset) throw new Error("The requested photo index is unavailable.");
+  const image=kind!=="annotations";
+  const revision=image?index.manifest.offline_encoder.revision:index.manifest.query_revision;
+  const format=kind==="joint"?"omni-small-joint-v1":image?"omni-small-whole-image-v1":"annotation-only-v1";
+  if (asset.catalog!==index.manifest.photos.sha256 || asset.revision!==revision || asset.format!==format ||
+      asset.dimensions!==index.manifest.dimensions || asset.dtype!=="float32-le" ||
+      asset.bytes!==index.photos.length*asset.dimensions*4) {
+    throw new Error("The "+kind+" matrix belongs to a different catalog or embedding space.");
+  }
+  if (!matrices.has(index)) matrices.set(index,new Map());
+  const cache=matrices.get(index);
+  if (!cache.has(kind)) {
+    cache.set(kind,loadIndexAsset(asset,kind).then(buffer=>new Float32Array(buffer)).catch(error=>{
+      cache.delete(kind);throw error;
+    }));
+  }
+  return cache.get(kind);
 }
 
 export async function loadIndex(onStatus=()=>{}) {
   const response=await fetch("/index/manifest.json",{cache:"no-store"});
-  if(!response.ok) throw new Error("The search index is missing. Restore the lunar_search/index directory from this repository and reload.");
+  if (!response.ok) throw new Error("The search index is missing.");
   const manifest=await response.json();
-  if(manifest.schema!==1 || manifest.dimensions!==768 || !manifest.unit_normalized) throw new Error("Unsupported index format.");
-  let db;
-  try {
-    try {
-      db=await openStore();
-      const cached=await transaction(db,"readonly",store=>store.get(key));
-      if(cached?.version===manifest.version) {
-        try {return {...await unpack(cached,manifest), cache:"IndexedDB"};}
-        catch { /* Refresh a corrupted cache from the verified, versioned files. */ }
-      }
-    } catch { /* In private browsing, the full in-memory index is still usable. */ }
-    onStatus("Loading the photo index…");
-    const [vectors,photos]=await Promise.all([manifest.vectors,manifest.photos].map(v=>checkedBuffer("/index/"+v.file)));
-    const bundle={version:manifest.version,vectors,photos};
-    const index=await unpack(bundle,manifest);
-    if(db) {
-      try {
-        await transaction(db,"readwrite",store=>store.put(bundle,key));
-        return {...index,cache:"Saved to IndexedDB"};
-      } catch { /* Report the real persistence state when browser quota is unavailable. */ }
-    }
-    return {...index,cache:"Memory only"};
-  } finally {if(db)db.close();}
+  if(manifest.schema!==1 || manifest.dimensions!==1024 || !manifest.unit_normalized) throw new Error("Unsupported index format.");
+  onStatus("Loading the photo catalog…");
+  const buffer=await loadIndexAsset(manifest.photos,"photoCatalog");
+  const photos=JSON.parse(new TextDecoder().decode(buffer));
+  if(photos.length!==manifest.count || new Set(photos.map(p=>p.id)).size!==photos.length) throw new Error("Invalid catalog rows.");
+  return {photos,manifest,cache:"Local index"};
 }
 
 export function cosines(index,query) {
@@ -131,13 +136,4 @@ export function cosines(index,query) {
     scores[row]=score;
   }
   return scores;
-}
-
-export function rank(index,query,limit=index.photos.length,tags=[]) {
-  const {photos}=index, values=cosines(index,query), scores=[];
-  for(let row=0;row<photos.length;row++) {
-    if(!tags.length || hasTags(photos[row],tags)) scores.push({row,photo:photos[row],score:values[row]});
-  }
-  scores.sort((a,b)=>b.score-a.score || a.row-b.row);
-  return scores.slice(0,limit);
 }

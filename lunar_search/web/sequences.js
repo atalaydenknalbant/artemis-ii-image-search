@@ -41,14 +41,16 @@ export function groupMatches(qualified, members, limit=Infinity) {
       groups.set(key, group);
     }
     group.matches.set(hit.photo.id, hit);
-    if (member && !group.cover.identifier && Boolean(hit.visualMatch)===Boolean(group.cover.visualMatch) && order >= group.bestOrder - COVER_SCORE_MARGIN &&
+    if (member && !group.cover.identifier && order >= group.bestOrder - COVER_SCORE_MARGIN &&
         member.clarity > group.coverClarity) {
       group.cover = hit;
       group.coverClarity = member.clarity;
     }
   }
   for (const group of groups.values()) {
-    if (group.cover.crewName) group.frames=group.frames.filter(photo=>group.matches.has(photo.id));
+    if (group.cover.crewName || Number.isFinite(group.cover.score)) {
+      group.frames=group.frames.filter(photo=>group.matches.has(photo.id));
+    }
   }
   return [...groups.values()];
 }
