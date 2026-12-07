@@ -6,6 +6,16 @@ from urllib.parse import quote
 from public_assets import SPECS, cached_download, model_dir
 
 
+def fetch_checkpoint():
+    spec = SPECS["rerankerm0"]
+    folder = model_dir("rerankerm0")
+    for filename, asset in spec["files"].items():
+        url = f"https://huggingface.co/{spec['repo']}/resolve/{spec['revision']}/{quote(filename)}"
+        algorithm = "sha256" if len(asset["hash"]) == 64 else "git-blob"
+        cached_download(folder / filename, url, asset["size"], asset["hash"], algorithm)
+    return folder
+
+
 class ImageReranker:
     def __init__(self):
         self.model = None
@@ -20,13 +30,7 @@ class ImageReranker:
         if not torch.cuda.is_available():
             raise RuntimeError("Jina m0 requires a CUDA device on the computer running the search server.")
 
-        spec = SPECS["rerankerm0"]
-        folder = model_dir("rerankerm0")
-        for filename, asset in spec["files"].items():
-            url = f"https://huggingface.co/{spec['repo']}/resolve/{spec['revision']}/{quote(filename)}"
-            algorithm = "sha256" if len(asset["hash"]) == 64 else "git-blob"
-            cached_download(folder / filename, url, asset["size"], asset["hash"], algorithm)
-
+        folder = fetch_checkpoint()
         dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
         # Transformers 5 moved the original Qwen2 VL checkpoint's text weights under language_model.
         model, loading = AutoModel.from_pretrained(

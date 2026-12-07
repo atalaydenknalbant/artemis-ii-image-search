@@ -66,7 +66,7 @@ async function scoreImages(query,head,onStatus) {
 }
 
 export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
-  if(!["v3.5","m0"].includes(reranker) || !ranking.plan.architecture || !ranking.qualified.length)
+  if(!["v3.5","m0","m0-webgpu"].includes(reranker) || !ranking.plan.architecture || !ranking.qualified.length)
     return ranking;
   const head=ranking.qualified.slice(0,shortlistSize);
   const query=ranking.plan.text;
@@ -74,8 +74,13 @@ export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
   const previous=cache?.get(reranker);
   let scores=previous?.scores;
   if(!previous || previous.query!==query || previous.ids!==ids) {
-    scores=reranker==="m0" ? await scoreImages(query,head,onStatus) :
-      await scoreList(query,head.map(({photo})=>photo.annotation),onStatus);
+    if(reranker==="m0-webgpu") {
+      const {scorePhotos}=await import("./rerank-m0-webgpu.js");
+      scores=await scorePhotos(query,head.map(({photo})=>photo.id),onStatus);
+    } else {
+      scores=reranker==="m0" ? await scoreImages(query,head,onStatus) :
+        await scoreList(query,head.map(({photo})=>photo.annotation),onStatus);
+    }
     cache?.set(reranker,{query,ids,scores});
   }
   const reranked=head.map((hit,i)=>({...hit,relevance:scores[i]}))

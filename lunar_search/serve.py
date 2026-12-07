@@ -26,7 +26,7 @@ from rerank_m0 import ImageReranker
 WEB = HERE / "web"
 RUNTIME = HERE / "node_modules" / "onnxruntime-web" / "dist"
 TOKENIZER = HERE / "node_modules" / "@huggingface" / "tokenizers" / "dist" / "tokenizers.mjs"
-SEARCH_API_VERSION = 11
+SEARCH_API_VERSION = 12
 
 
 class Resources:
@@ -92,10 +92,15 @@ class Resources:
             return WEB / "visual-lexicon.json.gz", False
         if url in ("/assets/artemis-ii-patch.png", "/assets/nasa-insignia.png", "/assets/earthset-ART002E009288.webp"):
             return WEB / url[1:], False
-        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/retrieval.js", "/rerank35.js", "/visual-search.js", "/sequences.js", "/style.css"):
+        if url in ("/app.js", "/query.js", "/index-cache.js", "/query-plan.js", "/retrieval.js", "/rerank35.js", "/rerank-m0-webgpu.js", "/visual-search.js", "/sequences.js", "/style.css"):
             return WEB / url[1:], False
         if url == "/vendor/tokenizers.mjs":
             return TOKENIZER, True
+        match = re.fullmatch(r"/reranker-m0-webgpu/(manifest\.json|tokenizer(?:_config)?\.json|(?:vision[01]|words|decoder[0-3])\.(?:bin|onnx))", url)
+        if match:
+            folder = model_dir("rerankerm0")
+            name = match[1]
+            return folder / name if name.startswith("tokenizer") else folder / "webgpu" / name, False
         if re.fullmatch(r"/runtime/ort(?:\.webgpu\.min\.mjs|-wasm-simd-threaded(?:\.[a-z0-9]+)?\.(?:mjs|wasm))", url):
             return RUNTIME / url.rsplit("/", 1)[1], True
         model = SPECS["text"]

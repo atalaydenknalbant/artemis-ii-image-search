@@ -135,7 +135,10 @@ function displayResults() {
       detail+=" · "+(100-rate)+"% annotation · "+rate+"% image";
     }
     if(groups.length!==count) detail+=" · "+number(groups.length)+" groups";
-    if(plan.reranker) detail+=" · First "+plan.rerankedCount+" reordered by Jina "+plan.reranker;
+    if(plan.reranker) {
+      const model=plan.reranker==="m0-webgpu"?"m0 WebGPU":plan.reranker;
+      detail+=" · First "+plan.rerankedCount+" reordered by Jina "+model;
+    }
   }
   el("rank-info").textContent=detail;
   if(plan.architecture && !count) el("empty").textContent="Lower the minimum similarity or try another query.";
