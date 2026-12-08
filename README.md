@@ -24,11 +24,11 @@ cd artemis-ii-image-search
 
 The launcher verifies the pinned models and opens the [local search page](http://127.0.0.1:8765/). First launch downloads about 2.41 GB of model files and converts the Text Small and Jina v3.5 weights for browser inference. Converted weights use about 2.38 GB of additional disk space. Later launches reuse the files.
 
-The app opens with **Joint image and annotation**, **With NVIDIA Nemotron (WebGPU)**, and a minimum similarity of **0.20**. Joint mode encodes the full photo and its reviewed text together in 1 vector. Choose **Separate image and annotation** to adjust the relative weight of pixels and annotations. Click a NASA image ID in the results table to open the original.
+The app opens with **Joint image and annotation**, **NVIDIA Nemotron-3.5-Rerank-1B-BF16**, and a minimum similarity of **0.20**. Joint mode encodes the full photo and its reviewed text together in 1 vector. Choose **Separate image and annotation** to adjust the relative weight of pixels and annotations. Click a NASA image ID in the results table to open the original.
 
 **Minimum similarity** starts at **0.20** and adjusts from −1.00 to 1.00 in steps of 0.01. The results update as you move it. The cutoff applies to the combined cosine in separate mode and the joint cosine in joint mode. At −1.00, the full embedding ranking is available. Exact NASA IDs and crew names use catalog lookups.
 
-Choose **Without reranking** for the embedding order, **With Jina v3.5** to score candidate annotations, or **With NVIDIA Nemotron (WebGPU)** to score candidate photos. Both rerankers run on WebGPU in the browser and can reorder up to 12 photos that meet the cutoff. Other qualifying photos keep their embedding order.
+Choose **Without reranking** for the embedding order, **With Jina v3.5** to score candidate annotations, or **NVIDIA Nemotron-3.5-Rerank-1B-BF16** to score candidate photos. Both rerankers score up to 12 photos on WebGPU before the results appear. Joint mode sorts by descending joint cosine, with the reranker breaking exact ties within the shortlist. In separate mode, the reranker orders the shortlist and the remaining qualifying photos keep their embedding order.
 
 To enable Nemotron, install `onnx` and the packages in `lunar_search/requirements.txt` in your Python environment, then run:
 

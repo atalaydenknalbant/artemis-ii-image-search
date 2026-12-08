@@ -69,8 +69,11 @@ export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
     }
     cache?.set(reranker,{query,ids,scores});
   }
-  const reranked=head.map((hit,i)=>({...hit,relevance:scores[i]}))
-    .sort((a,b)=>b.relevance-a.relevance || b.score-a.score || a.row-b.row);
+  const reranked=head.map((hit,i)=>({...hit,relevance:scores[i]}));
+  const joint=ranking.plan.architecture==="joint";
+  reranked.sort(joint ?
+    (a,b)=>b.score-a.score || b.relevance-a.relevance || a.row-b.row :
+    (a,b)=>b.relevance-a.relevance || b.score-a.score || a.row-b.row);
   const qualified=[...reranked,...ranking.qualified.slice(head.length)].map((hit,i)=>({...hit,rank:i+1,order:-i}));
   return {plan:{...ranking.plan,reranker,rerankedCount:head.length},qualified};
 }

@@ -137,7 +137,9 @@ function displayResults() {
     if(groups.length!==count) detail+=" · "+number(groups.length)+" groups";
     if(plan.reranker) {
       const model=plan.reranker==="nemotron"?"NVIDIA Nemotron":"Jina v3.5";
-      detail+=" · First "+plan.rerankedCount+" reordered by "+model;
+      detail+=plan.architecture==="joint" ?
+        " · Sorted by joint cosine · "+plan.rerankedCount+" scored by "+model :
+        " · First "+plan.rerankedCount+" reordered by "+model;
     }
   }
   el("rank-info").textContent=detail;
@@ -171,15 +173,17 @@ function refreshRanking(delay=0) {
   const ticket=++rankingTicket;
   clearTimeout(rankingTimer);
   const ranking=rankSearch(search.prepared,weight,minimumScore), reranker=el("reranker").value;
-  Object.assign(search,ranking);displayResults();
   const label=ranking.plan.spelling?"Spelling check":ranking.plan.identifier?"Archive lookup":
     ranking.plan.crewPerson?"Crew catalog":"WebGPU · Text Small and Omni Small";
   const idle=label+" · "+search.data.cache+search.sequenceStatus;
   if(!ranking.plan.architecture || !ranking.qualified.length || reranker==="off"){
+    Object.assign(search,ranking);displayResults();
     status(idle);
     return;
   }
-  status("Embedding results shown while reranking…");
+  el("results-section").hidden=true;
+  el("welcome").hidden=true;
+  status("Reranking candidate photos…");
   rankingTimer=setTimeout(()=>{
     rerankQueue=rerankQueue.then(async()=>{
       if(ticket!==rankingTicket) return;
@@ -188,7 +192,7 @@ function refreshRanking(delay=0) {
         if(ticket!==rankingTicket) return;
         Object.assign(search,revised);displayResults();status(idle);
       } catch(error) {
-        if(ticket===rankingTicket) status("Embedding results shown. "+(error.message||String(error)),true);
+        if(ticket===rankingTicket) status("Reranking could not finish. "+(error.message||String(error)),true);
       }
     });
   },delay);
@@ -198,6 +202,10 @@ async function submit(query) {
   if(busy||!query.trim())return;
   busy=true;
   ++rankingTicket;clearTimeout(rankingTimer);
+  if(el("reranker").value!=="off"){
+    el("results-section").hidden=true;
+    el("welcome").hidden=true;
+  }
   el("submit").disabled=el("embedding-architecture").disabled=true;
   el("search-form").setAttribute("aria-busy","true");
   try {
