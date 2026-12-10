@@ -68,8 +68,12 @@ class Graph:
     def mul(self, a, b):
         return self.op("Mul", a, b)
 
-    def lin(self, x, key):
-        return self.op("MatMul", x, self.weight(key+".weight", True))
+    def lin(self, x, key, *, fp32=False):
+        weight = self.weight(key+".weight", True)
+        if fp32:
+            result = self.op("MatMul", self.cast(x, T.FLOAT), self.cast(weight, T.FLOAT))
+            return self.cast(result, T.FLOAT16)
+        return self.op("MatMul", x, weight)
 
     def norm(self, x, key):
         f = self.cast(x, T.FLOAT)
@@ -100,9 +104,10 @@ class Graph:
         self.file.with_suffix(".onnx").write_bytes(model.SerializeToString())
 
 
-def swiglu(g, x, prefix):
+def swiglu(g, x, prefix, *, fp32_down=False):
     gate = g.lin(x, prefix+"gate_proj")
-    return g.lin(g.mul(g.mul(gate,g.op("Sigmoid",gate)),g.lin(x,prefix+"up_proj")),prefix+"down_proj")
+    activated = g.mul(g.mul(gate, g.op("Sigmoid",gate)), g.lin(x,prefix+"up_proj"))
+    return g.lin(activated,prefix+"down_proj",fp32=fp32_down)
 
 
 def vision(g, start, stop):
@@ -149,7 +154,8 @@ def decoder(g, start, stop):
                  for name,heads in (("q",24),("k",8),("v",8)))
         a = g.attention(g.rotate(q,128),repeat(g.rotate(k,128)),repeat(v),128,3072)
         x = g.add(x,g.lin(a,p+"self_attn.o_proj"))
-        x = g.add(x,swiglu(g,g.norm(x,p+"post_attention_layernorm"),p+"mlp."))
+        # WebGPU FP16 in the final feedforward projection shifts the raw relevance logits.
+        x = g.add(x,swiglu(g,g.norm(x,p+"post_attention_layernorm"),p+"mlp.",fp32_down=i==15))
     inputs = [("hidden",T.FLOAT16,["tokens",2048]),("cos",T.FLOAT16,[1,"tokens",128]),
               ("sin",T.FLOAT16,[1,"tokens",128])]
     if stop == 16:
@@ -182,7 +188,9 @@ def main():
         assets = {p.name:p.stat().st_size for p in folder.iterdir()}
         for path in folder.iterdir():
             path.replace(target/path.name)
-        (target/"manifest.json").write_text(json.dumps({"revision":spec["revision"],"files":assets}),encoding="utf8")
+        manifest = folder / "manifest.json"
+        manifest.write_text(json.dumps({"format":2,"revision":spec["revision"],"files":assets}),encoding="utf8")
+        manifest.replace(target / "manifest.json")
     print(target)
 
 

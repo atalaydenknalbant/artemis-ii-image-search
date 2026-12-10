@@ -34,11 +34,11 @@ function openWorker() {
   });
 }
 
-export function scorePhotos(query,ids,onStatus) {
+export function scorePhotos(query,candidates,onStatus) {
   if(!worker) openWorker();
   return new Promise((resolve,reject)=>{
     const id=++nextRequest;
     pending.set(id,{onStatus,resolve,reject});
-    worker.postMessage({id,query,ids});
+    worker.postMessage({id,query,candidates});
   });
 }

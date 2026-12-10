@@ -40,7 +40,7 @@ def convert_weights(source, destination, embedding_key="model.embed_tokens.weigh
         temp.unlink(missing_ok=True)
 
 
-def export_graph(source,config,path,*,text_encoder=False):
+def export_graph(source,config,path,*,text_encoder=False,negation=None):
     import onnx
     from onnx import TensorProto as T, helper as H, numpy_helper as N
     layout,_=tensor_layout(source)
@@ -69,6 +69,24 @@ def export_graph(source,config,path,*,text_encoder=False):
         constants.append(t)
         return key
     def cast(x,to):return op("Cast",x,to=to)
+    if negation is not None:
+        if not text_encoder:
+            raise ValueError("The negation probes require the query encoder")
+        direction, detector_layer, detector_threshold, scope_layers, kernel, bias = negation
+        layer_count, width = len(config["layer_types"]), config["hidden_size"]
+        if (direction.shape != (width,) or not np.isclose(np.linalg.norm(direction), 1, atol=1e-4)
+                or not 0 <= detector_layer < layer_count or not np.isfinite(detector_threshold)
+                or not len(scope_layers) or sorted(set(scope_layers)) != list(scope_layers)
+                or not all(0 <= i < layer_count for i in scope_layers)
+                or kernel.shape != (len(scope_layers), width, 3) or bias.shape != (3,)
+                or not np.isfinite(kernel).all() or not np.isfinite(bias).all()):
+            raise ValueError("The negation probes do not match the query encoder")
+        scope_kernels = dict(zip(scope_layers, kernel))
+        scope_logits = constant(bias,np.float32)
+    def unit(x):
+        x=cast(x,T.FLOAT)
+        magnitude=op("Sqrt",op("ReduceSum",op("Mul",x,x),constant([-1]),keepdims=1))
+        return op("Div",x,magnitude)
     def rms(x,key):
         f=cast(x,T.FLOAT)
         mean=op("ReduceMean",op("Mul",f,f),constant([-1]),keepdims=1)
@@ -113,12 +131,23 @@ def export_graph(source,config,path,*,text_encoder=False):
         gate=linear(norm,layer+"mlp.gate_proj.weight")
         up=linear(norm,layer+"mlp.up_proj.weight")
         x=op("Add",x,linear(op("Mul",op("Mul",gate,op("Sigmoid",gate)),up),layer+"mlp.down_proj.weight"))
+        if negation is not None and i==detector_layer:
+            final=unit(op("Gather",x,constant([-1]),axis=1))
+            margin=op("ReduceSum",op("Mul",final,constant(direction,np.float32)),constant([0,1,2]),keepdims=0)
+            nodes.append(H.make_node("Sub",[margin,constant(detector_threshold,np.float32)],["negation_score"]))
+        if negation is not None and i in scope_kernels:
+            scope_logits=op("Add",scope_logits,op("MatMul",unit(x),constant(scope_kernels[i],np.float32)))
     if text_encoder:
         hidden=cast(rms(x,prefix+"norm.weight"),T.FLOAT)
         nodes.append(H.make_node("Identity",[hidden],["last_hidden_state"]))
-        graph=H.make_graph(nodes,"JinaTextSmall",[H.make_tensor_value_info("input_ids",T.INT64,[1,"tokens"]),
-            H.make_tensor_value_info("attention_mask",T.INT64,[1,"tokens"])],
-            [H.make_tensor_value_info("last_hidden_state",T.FLOAT,[1,"tokens",1024])],constants)
+        inputs=[H.make_tensor_value_info("input_ids",T.INT64,[1,"tokens"]),
+                H.make_tensor_value_info("attention_mask",T.INT64,[1,"tokens"])]
+        outputs=[H.make_tensor_value_info("last_hidden_state",T.FLOAT,[1,"tokens",config["hidden_size"]])]
+        if negation is not None:
+            nodes.append(H.make_node("Identity",[scope_logits],["scope_logits"]))
+            outputs.append(H.make_tensor_value_info("negation_score",T.FLOAT,[]))
+            outputs.append(H.make_tensor_value_info("scope_logits",T.FLOAT,[1,"tokens",3]))
+        graph=H.make_graph(nodes,"JinaTextSmall",inputs,outputs,constants)
         graph_model=H.make_model(graph,opset_imports=[H.make_opsetid("",18)],producer_name="Artemis image search")
         graph_model.ir_version=9
         path.write_bytes(graph_model.SerializeToString())

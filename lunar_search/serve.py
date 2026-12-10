@@ -25,7 +25,7 @@ from public_assets import (
 WEB = HERE / "web"
 RUNTIME = HERE / "node_modules" / "onnxruntime-web" / "dist"
 TOKENIZER = HERE / "node_modules" / "@huggingface" / "tokenizers" / "dist" / "tokenizers.mjs"
-SEARCH_API_VERSION = 15
+SEARCH_API_VERSION = 17
 
 
 class Resources:
@@ -41,8 +41,10 @@ class Resources:
         catalog = self.index / spec["file"]
         if catalog.parent != self.index or digest(catalog) != spec["sha256"]:
             raise ValueError("Invalid published photo catalog.")
+        subjects = []
         for row in read_csv_catalog(self.annotations, json.loads(catalog.read_bytes())):
             self.photos[row["id"]] = row["path"]
+            subjects.append(row["visible_bodies"] + row["crew_members"])
             if fetch_originals:
                 url = urlsplit(row["url"])
                 if (url.scheme != "https" or url.netloc != "pds-imaging.jpl.nasa.gov" or url.query or url.fragment
@@ -51,6 +53,7 @@ class Resources:
                         or url.path.rsplit("/",1)[1] != row["path"].name):
                     raise ValueError(f"Unexpected NASA image URL for {row['id']}")
                 self.remote[row["id"]] = (row["url"],row["size"],row["md5"],Lock())
+        self.subjects = json.dumps({"catalog": spec["sha256"], "rows": subjects}, separators=(",", ":")).encode()
 
     def original(self, photo_id):
         local = self.photos[photo_id]
@@ -144,6 +147,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self, head):
         url = unquote(urlsplit(self.path).path)
+        if url == "/index/visible-subjects.json":
+            data = self.resources.subjects
+            try:
+                self.headers_for(200, "application/json", len(data), False)
+                if not head:
+                    self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+            return
         if url == "/api/reranker35":
             spec = SPECS["reranker35"]
             data = json.dumps({"revision":spec["revision"],**spec["converted"]}).encode()
@@ -154,7 +166,8 @@ class Handler(BaseHTTPRequestHandler):
         if url == "/api/query-model":
             model = SPECS["text"]
             content = json.dumps({"repo": model["repo"], "revision": model["revision"], "search_api": SEARCH_API_VERSION, "dimensions": 1024,
-                                  "weight_bytes": model["converted"]["weights_bytes"]}).encode()
+                                  "weight_bytes": model["converted"]["weights_bytes"],
+                                  "graph_sha256": model["converted"]["graph_sha256"]}).encode()
             self.headers_for(200, "application/json", len(content), False)
             if not head:
                 self.wfile.write(content)

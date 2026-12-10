@@ -3,6 +3,7 @@ import { sequenceMembership } from "./sequences.js";
 const databaseName="artemis-lunar-search";
 const objectStore="indexes";
 const exposures=new WeakMap();
+const subjectCatalogs=new WeakMap();
 
 function openStore() {
   return new Promise((resolve,reject)=>{
@@ -89,6 +90,19 @@ export function loadExposures(index) {
 
 export async function loadSequenceMembership(index) {
   return (await loadExposures(index)).members;
+}
+
+export function loadVisibleSubjects(index) {
+  if(!subjectCatalogs.has(index)) {
+    subjectCatalogs.set(index,fetch("/index/visible-subjects.json").then(async response=>{
+      if(!response.ok) throw new Error("Could not load the reviewed subject catalog.");
+      const data=await response.json();
+      if(data.catalog!==index.manifest.photos.sha256 || !Array.isArray(data.rows) || data.rows.length!==index.photos.length)
+        throw new Error("The reviewed subjects belong to a different catalog.");
+      return data.rows;
+    }).catch(error=>{subjectCatalogs.delete(index);throw error;}));
+  }
+  return subjectCatalogs.get(index);
 }
 
 const matrices = new WeakMap();

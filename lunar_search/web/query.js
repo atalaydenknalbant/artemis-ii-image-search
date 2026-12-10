@@ -32,7 +32,7 @@ async function initialize(onStatus) {
   const [vocab, config, graph, weights] = await Promise.all([
     responseFor(base + "tokenizer.json").then(r => r.json()),
     responseFor(base + "tokenizer_config.json").then(r => r.json()),
-    responseFor(base + "onnx/model_fp16.onnx").then(r => r.arrayBuffer()),
+    responseFor(base + "onnx/model_fp16.onnx?sha=" + meta.graph_sha256).then(r => r.arrayBuffer()),
     responseFor(base + "onnx/model_fp16.onnx_data").then(r => r.arrayBuffer()),
   ]);
   if (weights.byteLength !== meta.weight_bytes) throw new Error("Incomplete text model download.");
@@ -42,7 +42,8 @@ async function initialize(onStatus) {
     logSeverityLevel: 3,
     externalData: [{path:"model_fp16.onnx_data", data:new Uint8Array(weights)}],
   });
-  if (!session.outputNames.includes("last_hidden_state")) throw new Error("Unexpected text model output.");
+  if (!["last_hidden_state","negation_score","scope_logits"].every(name=>session.outputNames.includes(name)))
+    throw new Error("Unexpected text model output. Restart the search server and reload.");
   return {tokenizer, session, revision:meta.revision, dimensions:meta.dimensions, adapter};
 }
 
@@ -51,11 +52,7 @@ export function loadQueryModel(onStatus = () => {}) {
   return pending;
 }
 
-export async function encodeQuery(query, onStatus = () => {}) {
-  const text = query.trim();
-  if (!text) throw new Error("Enter a search query.");
-  const model = await loadQueryModel(onStatus);
-  const {ids, attention_mask: mask} = model.tokenizer.encode("Query: " + text, {add_special_tokens:true});
+async function evaluate(model, ids, mask, names, read) {
   if (!ids.length || ids.length > 8192) throw new Error("The query must fit the model’s 8,192 token context.");
   const shape = [1, ids.length];
   const inputs = {
@@ -64,7 +61,20 @@ export async function encodeQuery(query, onStatus = () => {}) {
   };
   let outputs;
   try {
-    outputs = await model.session.run(inputs, ["last_hidden_state"]);
+    outputs = await model.session.run(inputs,names);
+    return read(outputs);
+  } finally {
+    for (const tensor of Object.values(inputs)) tensor.dispose();
+    if (outputs) for (const tensor of Object.values(outputs)) tensor.dispose();
+  }
+}
+
+export async function queryEmbedding(query,onStatus=()=>{}) {
+  const text=query.trim();
+  if(!text) throw new Error("Enter a search query.");
+  const model=await loadQueryModel(onStatus);
+  const {ids,attention_mask}=model.tokenizer.encode("Query: "+text,{add_special_tokens:true});
+  return evaluate(model,ids,attention_mask,["last_hidden_state","negation_score"],outputs=>{
     const vector = Float32Array.from(outputs.last_hidden_state.data.slice(-model.dimensions));
     let square = 0;
     for (const x of vector) square += x*x;
@@ -73,9 +83,42 @@ export async function encodeQuery(query, onStatus = () => {}) {
     }
     const length=Math.sqrt(square);
     for (let i=0;i<vector.length;i++) vector[i]/=length;
-    return vector;
-  } finally {
-    for (const tensor of Object.values(inputs)) tensor.dispose();
-    if (outputs) for (const tensor of Object.values(outputs)) tensor.dispose();
-  }
+    const negationScore=outputs.negation_score.data[0];
+    if(!Number.isFinite(negationScore)) throw new Error("Invalid negation score.");
+    return {vector,negationScore};
+  });
+}
+
+export async function encodeQuery(query,onStatus) {
+  return (await queryEmbedding(query,onStatus)).vector;
+}
+
+export async function queryScope(query,onStatus=()=>{}) {
+  const {tokenizer,...model}=await loadQueryModel(onStatus);
+  const options={add_special_tokens:false};
+  const prefix=tokenizer.encode("Query: "+query+"\nScope:\n",options).ids;
+  const tokens=tokenizer.encode(query,options).ids;
+  const ids=prefix.concat(tokens);
+  return evaluate(model,ids,new Uint8Array(ids.length).fill(1),["scope_logits"],({scope_logits:{data}})=>{
+    const classes=tokens.map((_,i)=>{
+      const j=3*(i+prefix.length);
+      const [other,include,exclude]=data.subarray(j,j+3);
+      if(!Number.isFinite(other+include+exclude)) throw new Error("Invalid exclusion scope.");
+      // Allow narrow margins between the visible and excluded classes.
+      if(exclude>other && exclude>=include-.4) return 2;
+      return include>=Math.max(other-.5,exclude) ? 1 : 0;
+    });
+    const scene=[], exclusions=[];
+    let start=0;
+    for(let end=1;end<=tokens.length;end++) {
+      const kind=classes[start];
+      if(classes[end]===kind) continue;
+      if(kind) {
+        const chunk=tokenizer.decode(tokens.slice(start,end),{skip_special_tokens:true}).trim();
+        if(chunk) (kind===1 ? scene : exclusions).push(chunk);
+      }
+      start=end;
+    }
+    return {scene:scene.join(" "),exclusions:[...new Set(exclusions)]};
+  });
 }

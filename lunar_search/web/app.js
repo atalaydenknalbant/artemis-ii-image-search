@@ -129,11 +129,14 @@ function displayResults() {
   else if(!plan.architecture) detail="0 matches";
   else {
     detail=number(count)+" of "+number(currentSearch.data.photos.length)+" photos at similarity ≥ "+plan.minimumScore.toFixed(2);
-    if(plan.architecture==="joint") detail+=" · 1 Omni Small vector per photo";
+    if(plan.architecture==="joint") {
+      detail+=" · 1 Omni Small vector per photo · "+number(currentSearch.data.manifest.joint.visual_token_budget)+" visual token budget";
+    }
     else {
       const rate=Math.round(plan.imageWeight*100);
       detail+=" · "+(100-rate)+"% annotation · "+rate+"% image";
     }
+    if(plan.exclusions) detail+=" · Exclusion terms "+plan.exclusions.join(", ");
     if(groups.length!==count) detail+=" · "+number(groups.length)+" groups";
     if(plan.reranker) {
       const model=plan.reranker==="nemotron"?"NVIDIA Nemotron":"Jina v3.5";

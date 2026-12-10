@@ -4,6 +4,10 @@
     "directory": "text-small",
     "revision": "6856e76bb72982e58de0620458a4e8b3614da340",
     "files": {
+      "config.json": {
+        "size": 1510,
+        "hash": "9d3134c185639a80d9ca4fe4d3c6036bbbd4988e"
+      },
       "tokenizer.json": {
         "size": 11422654,
         "hash": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
@@ -18,7 +22,7 @@
       }
     },
     "converted": {
-      "graph_sha256": "4247346bc0749daa72495d74bc2a59381a1c07329338153a5ab0e6431aedcdbd",
+      "graph_sha256": "efd0a0ff67653a56d6d607f9081d014757e6275d4049a7786e3334796e85d357",
       "weights_bytes": 1192099840,
       "weights_sha256": "05599db2771f5fffb002f007367fc38b4b986be0f43d1f4468f027b89b2746c9"
     }

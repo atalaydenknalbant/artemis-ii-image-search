@@ -16,6 +16,7 @@ async function receive(url) {
 async function initialize(onStatus) {
   if(typeof Float16Array==="undefined") throw new Error("Nemotron needs a browser with Float16Array and WebGPU.");
   const manifest=await (await receive(base+"manifest.json")).json();
+  if(manifest.format!==2) throw new Error("Regenerate the Nemotron WebGPU export with lunar_search/export_nemotron.py.");
   await prepareWebGPU();
   const [vocab,config]=await Promise.all(["tokenizer.json","tokenizer_config.json"].map(
     async file=>(await receive(base+file)).json()));
@@ -102,11 +103,13 @@ async function imageInputs(id) {
   } finally { photo.close(); }
 }
 
-function queryInputs(tokenizer,query,cols,rows) {
+function documentInputs(tokenizer,query,annotation,cols,rows) {
   const escape=text=>text.replaceAll("[","[\u200c").replaceAll("<","<\u200c");
-  const prompt=("[IMG]".repeat(cols)+"[IMG_BREAK]").repeat(rows-1)+"[IMG]".repeat(cols)+"[IMG_END] query: "+escape(query)+"\n\npassage:";
+  const grid=("[IMG]".repeat(cols)+"[IMG_BREAK]").repeat(rows-1)+"[IMG]".repeat(cols)+"[IMG_END]";
+  // NVIDIA's query/document template places image tokens first and the document text after "passage: ".
+  const prompt=(grid+" query: "+escape(query)+"\n\npassage: "+escape(annotation)).trimEnd();
   const ids=tokenizer.encode(prompt,{add_special_tokens:false}).ids;
-  if(ids.length>8192) throw new Error("The Nemotron query is too long.");
+  if(ids.length>8192) throw new Error("The query, photo and annotation exceed the browser limit of 8,192 tokens.");
   const count=cols*rows, text=[], order=[];
   let imageIdx=0;
   for(const id of ids) {
@@ -130,7 +133,7 @@ function queryInputs(tokenizer,query,cols,rows) {
           text:rotary(ids.length,128,(i,j)=>i*freq[j])};
 }
 
-async function scorePhoto(model,query,id) {
+async function scorePhoto(model,query,{id,annotation}) {
   const {vision,cols,rows,merge}=await imageInputs(id);
   const temporary=[...Object.values(vision),merge];
   async function run(name,feeds) {
@@ -139,7 +142,7 @@ async function scorePhoto(model,query,id) {
     return output;
   }
   try {
-    const inputs=queryInputs(model.tokenizer,query,cols,rows);
+    const inputs=documentInputs(model.tokenizer,query,annotation,cols,rows);
     temporary.push(...Object.values(inputs.words),...Object.values(inputs.text));
     let hidden=await run("vision0",vision);
     const image=await run("vision1",{hidden,cos:vision.cos,sin:vision.sin,merge});
@@ -151,11 +154,11 @@ async function scorePhoto(model,query,id) {
   } finally { temporary.forEach(t=>t.dispose()); }
 }
 
-export async function scorePhotos(query,ids,onStatus=()=>{}) {
+export async function scorePhotos(query,candidates,onStatus=()=>{}) {
   const model=await load(onStatus), scores=[];
-  for(const id of ids) {
-    onStatus(`Scoring photo ${scores.length+1} of ${ids.length} with Nemotron on WebGPU…`);
-    scores.push(await scorePhoto(model,query,id));
+  for(const candidate of candidates) {
+    onStatus(`Scoring photo ${scores.length+1} of ${candidates.length} and its annotation with Nemotron on WebGPU…`);
+    scores.push(await scorePhoto(model,query,candidate));
   }
   return scores;
 }
