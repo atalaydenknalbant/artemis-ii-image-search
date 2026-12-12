@@ -1,6 +1,6 @@
 # Artemis II retrieval method
 
-![Separate and joint embedding architectures, minimum similarity, and optional reranking for the same NASA exposure](<01 system architecture.png>)
+![The browser retrieves ART002E019187 with a joint vector or separate photo and annotation vectors. Nemotron reorders the top 12 qualifying exposures.](01%20system%20architecture.png)
 
 ## Documents and visual evidence
 
@@ -12,7 +12,7 @@ Jina v5 Omni Small encodes each verified full RGB photograph with a constant ima
 
 ## Joint image and annotation index
 
-Omni Small receives the image and its reviewed text in the same document. Its vision tower processes 16 × 16 pixel patches and merges 2 × 2 patch groups into visual tokens. The 28 layer decoder processes the visual tokens and the annotation tokens together. The last token produces 1 normalized vector of 1,024 values for the exposure. [Joint index builder](../lunar_search/build_image_index.py)
+Omni Small receives the full frame followed by its complete reviewed annotation. The joint builder uses Lanczos resampling to fit the frame to a 32 pixel grid with a budget of 1,280 visual tokens. The vision tower processes 16 × 16 pixel patches and merges 2 × 2 patch groups into visual tokens. The 28 layer decoder processes the visual tokens and the annotation tokens together. The last token produces 1 normalized vector of 1,024 values for the exposure. [Joint index builder](../lunar_search/build_image_index.py)
 
 ## Browser scoring and result selection
 
@@ -20,10 +20,27 @@ Text Small encodes the query into a unit vector on WebGPU. The browser reads the
 
 The browser keeps photos whose embedding similarity meets or exceeds the user’s minimum, initially 0.20. The slider spans −1.00 to 1.00 in steps of 0.01. An optional reranker scores up to 12 qualifying photos on WebGPU. Jina Reranker v3.5 receives the query and the reviewed annotation. NVIDIA Nemotron-3.5-Rerank-1B-BF16 receives the query and a candidate document containing the full photo and its reviewed annotation. The browser resizes the image to a maximum of 560 pixels on its longest edge. Its FP16 ONNX export runs the Pixtral vision encoder, bidirectional Ministral 3 language tower, and scoring head. Nemotron ranks the shortlist by relevance in both modes, using embedding similarity to break ties. Jina v3.5 ranks the shortlist in separate mode and breaks exact cosine ties in joint mode. The cutoff always applies to embedding similarity before reranking. Photos outside the shortlist retain their original order. Exact NASA IDs and crew names use their catalog lookups. [Candidate selection and ordering](../lunar_search/web/retrieval.js) · [Nemotron inputs](../lunar_search/web/rerank-nemotron.js) · [NVIDIA model card](https://huggingface.co/nvidia/Nemotron-3.5-Rerank-1B-BF16)
 
-In the earlier photo only benchmark on an RTX 4090 Laptop GPU, Nemotron scored 48 query and photo pairs across 4 shortlists in Chrome. With the query encoder unloaded, peak VRAM increased by 3.92 GiB above the run’s baseline. Warm reranking took 3.9 to 5.1 seconds per 12 photos.
+## How to read the demo
 
-## Measured example
+The [browser recording](../media/search-demo.gif) and the diagram use the query **“Earth above the Moon’s horizon”**. The photograph is [ART002E019187](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e019187_nkd5015_prc_v01.png), taken with a Nikon D5 at 80 mm on April 6, 2026 at 22:30:53 UTC. A blue crescent Earth appears above the curved lunar horizon.
 
-NASA’s preliminary science report identifies Ohm crater in ART002E009585. For the query “Long bright rays spreading outward from Ohm crater,” the browser measured an image cosine of 0.3370 and an annotation cosine of 0.5755. At image weight 0.50, the combined score was 0.4563, placing the frame 41st. Joint encoding scored it 0.5504 and placed it 4th. Both scores pass the default cutoff. Only the joint ranking puts this exposure within the 12 candidates eligible for reranking. These are measurements for this query and exposure. [Original NASA image](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e009585_nkd5015_prc_v01.png) · [NASA report, figure 5.17A](https://assets.science.nasa.gov/content/dam/science/missions/artemis/artemis-ii-prelimsci-report-/Artemis%20II_Preliminary%20Science%20Report.pdf#page=61)
+The diagram shows the actual frame prepared for the joint encoder at 1,376 × 928 pixels. The inset magnifies 4 adjacent patches that form 1 visual token. This frame uses 1,247 visual tokens in joint mode and 486 in separate mode. Each colored strip shows 16 components of a stored vector. The outlined row identifies this frame in the joint matrix.
 
-The vector strips show the first 8 values of this frame’s image, annotation, and joint embeddings. The photograph is credited to NASA and the Artemis II crew. The workstation pictogram is by Katzenbaer. [Pictogram](https://openclipart.org/download/16905) · [STIX typefaces](https://github.com/stipub/stixfonts) · [OpenAI mark](https://openai.com/brand/) · [Jina wordmark](https://jina.ai/logo-Jina-1024.zip)
+We ran the same query in Chrome on WebGPU with a cutoff of 0.20. The ranks below refer to individual exposures before grouping. Separate mode gave the photo and annotation equal weight.
+
+| Index | Initial similarity | Rank before Nemotron | Rank after Nemotron |
+| :--- | ---: | ---: | ---: |
+| Joint | 0.6923 | 11 | 1 |
+| Separate | 0.6233 | 63 | 63 |
+
+The separate index gave the photo a cosine of 0.4859 and its annotation a cosine of 0.7608. The combined score placed it outside the 12 candidates Nemotron could reorder. In joint mode the same photo reached the shortlist. Its displayed cosine stayed at 0.6923 when Nemotron moved it to 1st. This example illustrates how the shortlist affects a single search.
+
+## Earlier measurements
+
+In an earlier benchmark using photos alone on an RTX 4090 Laptop GPU, Nemotron scored 48 query and photo pairs across 4 shortlists in Chrome. With the query encoder unloaded, peak VRAM increased by 3.92 GiB above the run’s baseline. Warm reranking took 3.9 to 5.1 seconds per 12 photos.
+
+The original annotation set produced different results for the same horizon query. In that WebGPU test, [ART002E021206](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e021206_nkd5015_prc_v01.png) ranked 1st by joint cosine (0.7031) and 40th with equal image and annotation weights (0.6300). The current demo uses the revised annotations and rebuilt vectors.
+
+## Credits
+
+Photographs by NASA and the Artemis II crew. The workstation pictogram is by Katzenbaer. [Pictogram](https://openclipart.org/download/16905) · [STIX typefaces](https://github.com/stipub/stixfonts) · [OpenAI mark](https://openai.com/brand/) · [Jina wordmark](https://jina.ai/logo-Jina-1024.zip)

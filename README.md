@@ -1,16 +1,20 @@
 # Artemis II image search
 
-Find NASA Artemis II photographs by describing a lunar feature, an object, or a scene. The browser searches 11,235 active exposures and shows each matching photograph with its description and available NASA evidence. You can also look up an exact NASA image ID or the name of a crew member pictured in a photo.
+Search 11,235 NASA Artemis II photographs by describing a scene, naming a crew member or entering a NASA image ID. Open a result to see the full photograph, its reviewed annotation and available NASA sources.
 
-![Browser search for a bracelet at Orion’s window, with the same photograph retrieved using separate and joint embeddings](media/search-demo.gif)
+![Lunar Image Search runs “Earth above the Moon’s horizon.” The Artemis II patch rotates as Nemotron evaluates 12 photos. The top result opens to show a blue crescent Earth above the Moon.](media/search-demo.gif)
+
+The recording shows a real Chrome WebGPU search. It skips part of the initial model load and shows all 12 ranking steps.
 
 ## Architecture
 
-![Artemis II retrieval architecture showing both embedding paths and the WebGPU rerankers Jina Reranker v3.5 and NVIDIA Nemotron-3.5-Rerank-1B-BF16](Architecture/01%20system%20architecture.png)
+![From a NASA frame and its reviewed annotation to joint or separate embeddings, browser search and optional reranking. Nemotron moves the example photo from rank 11 to rank 1 in joint mode.](Architecture/01%20system%20architecture.png)
 
-**Jina Embeddings v5 Omni Small Retrieval** encodes the photos. **Jina Embeddings v5 Text Small Retrieval** encodes queries and, in separate mode, annotations. **Jina Reranker v3.5** scores candidate annotations, and **NVIDIA Nemotron-3.5-Rerank-1B-BF16** scores the query against each candidate’s full photo and reviewed annotation together.
+For **“Earth above the Moon’s horizon,”** the joint index placed [ART002E019187](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e019187_nkd5015_prc_v01.png) 11th by cosine similarity. Nemotron reviewed the 12 highest scoring photos and their annotations, then ranked this frame **1st**. With separate vectors and equal weights, the frame ranked 63rd, outside the shortlist.
 
-For the Ohm crater query shown in the figure, photo `ART002E009585` ranked 41st with equal image and annotation weights and 4th with joint encoding. Both ranks were measured before reranking. [Technical methods](Architecture/Methods.md)
+**Jina Embeddings v5 Omni Small Retrieval** encodes a photo and its annotation together by default. In separate mode it encodes the photo alone. **Jina Embeddings v5 Text Small Retrieval** encodes the query in the browser and supplies the annotation vectors for separate mode.
+
+[Enlarge the architecture diagram](Architecture/01%20system%20architecture.png) · [Technical methods and measured ranks](Architecture/Methods.md)
 
 ## Run on Windows
 
@@ -24,23 +28,30 @@ cd artemis-ii-image-search
 
 The launcher verifies the pinned models and opens the [local search page](http://127.0.0.1:8765/). First launch downloads about 2.41 GB of model files and converts the Text Small and Jina v3.5 weights for browser inference. Converted weights use about 2.38 GB of additional disk space. Later launches reuse the files.
 
-The app opens with **Joint image and annotation**, **NVIDIA Nemotron-3.5-Rerank-1B-BF16**, and a minimum similarity of **0.20**. Joint mode encodes the full photo and its reviewed text together in 1 vector. Choose **Separate image and annotation** to adjust the relative weight of pixels and annotations. Click a NASA image ID in the results table to open the original.
+The demo uses the default **Joint image and annotation** mode, **NVIDIA Nemotron-3.5-Rerank-1B-BF16** and a minimum similarity of **0.20**. To reproduce it, [prepare Nemotron](#prepare-nemotron) before searching. You can also select **Without reranking** to start with the embedding results.
 
-**Minimum similarity** starts at **0.20** and adjusts from −1.00 to 1.00 in steps of 0.01. The results update as you move it. The cutoff applies to the combined cosine in separate mode and the joint cosine in joint mode. At −1.00, the full embedding ranking is available. Exact NASA IDs and crew names use catalog lookups.
+## Search controls
 
-Choose **Without reranking** to keep the embedding order. **NVIDIA Nemotron-3.5-Rerank-1B-BF16** ranks up to 12 photos using the query, each photo and its reviewed annotation. **With Jina v3.5** uses annotations to rank the shortlist in separate mode and break cosine ties in joint mode. Photos beyond the shortlist keep their embedding order.
+Choose **Separate image and annotation** to adjust how much each input contributes. Click a NASA image ID in the results table to open the photo.
+
+**Minimum similarity** adjusts from −1.00 to 1.00 in steps of 0.01. The cutoff applies before reranking. It uses the joint cosine in joint mode and the weighted average of the 2 cosines in separate mode. Exact NASA IDs and crew names use catalog lookups.
+
+**NVIDIA Nemotron-3.5-Rerank-1B-BF16** ranks up to 12 candidates using the query, each photo and its reviewed annotation. **Jina Reranker v3.5** uses annotations to rank the shortlist in separate mode and break cosine ties in joint mode. Photos beyond the shortlist keep their embedding order.
 
 The Artemis II patch appears during a search. Click it to play or pause the animation. The app follows your device’s motion preference until you choose a setting in this browser.
 
 The counter tracks each photo Nemotron evaluates. Results appear when ranking finishes. **Rank 1 of 12** means the photo placed 1st on that shortlist. **Joint cosine** shows the original similarity used to select candidates.
 
-To enable Nemotron, install `onnx` and the packages in `lunar_search/requirements.txt` in your Python environment, then run:
+## Prepare Nemotron
+
+Run these commands from the project folder to install the export dependencies and prepare the browser model.
 
 ```powershell
+python -m pip install onnx -r .\lunar_search\requirements.txt
 python .\lunar_search\export_nemotron.py
 ```
 
-The exporter verifies NVIDIA’s Nemotron-3.5-Rerank-1B-BF16 checkpoint and writes about 3.11 GB of FP16 ONNX weights to the local model cache. Reload the search page after exporting. The browser resizes each full frame to a maximum of 560 pixels along its longest edge, then runs the vision tower, language tower, and scoring head in a WebGPU worker.
+The exporter verifies NVIDIA’s Nemotron-3.5-Rerank-1B-BF16 checkpoint and writes about 3.11 GB of FP16 ONNX weights to the local model cache. The final feedforward projection uses FP32 computation for score accuracy. Rerun the exporter to refresh an older cache, then reload the search page. The browser resizes each full frame to a maximum of 560 pixels along its longest edge, then pairs it with the query and the reviewed annotation in a WebGPU worker.
 
 ## Review the annotations
 
@@ -52,6 +63,6 @@ Use **←** and **→** to step through the photographs, or enter a NASA ID. The
 
 ## Data and retrieval
 
-The active index covers 11,235 photographs. The separate mode uses an image matrix from Omni Small and an annotation matrix from Text Small. The joint mode uses 1 Omni Small matrix. Each vector has 1,024 values. The 3 matrices total 138.06 MB, and the browser fetches the matrices for the selected mode. Both modes encode queries with Text Small on WebGPU. [Index manifest](lunar_search/index/manifest.json) · [Model revisions](lunar_search/models.lock.json)
+The active index covers 11,235 photographs. The separate mode uses an image matrix from Omni Small and an annotation matrix from Text Small. The joint builder resizes each full frame with Lanczos and encodes it with its annotation using a budget of 1,280 visual tokens. Each vector has 1,024 values. The 3 matrices total 138.06 MB, and the browser fetches the matrices for the selected mode. Both modes encode queries with Text Small on WebGPU. [Index manifest](lunar_search/index/manifest.json) · [Model revisions](lunar_search/models.lock.json)
 
 Photographs and mission records come from NASA. [Artemis II PDS archive](https://pds-geosciences.wustl.edu/missions/artemis2/index.htm) · [Lunar science reports](https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/)
