@@ -14,6 +14,8 @@ For **“Earth above the Moon’s horizon,”** the joint index placed [ART002E0
 
 **Figure 2** shows the original experiment. With the original annotations, frame `ART002E021206` ranked 1st in joint mode and 40th in separate mode. The current app uses revised annotations, and Nemotron now reorders the shortlist in both modes.
 
+**GPT-6.3 Astra** produced the final photo descriptions and tags. Reviewers checked names and visible details against the photographs and NASA records. The [annotation CSV](Proposal/Annotations/artemis2_image_annotations.csv) distinguishes people in the frame from photographers and transcript speakers.
+
 **Jina Embeddings v5 Omni Small Retrieval** encodes a photo and its annotation together by default. In separate mode it encodes the photo alone. **Jina Embeddings v5 Text Small Retrieval** encodes the query in the browser and supplies the annotation vectors for separate mode.
 
 [Open the full resolution Figma export](Architecture/artemis-ii-figma.png) · [Current ranking diagram and measured results](Architecture/Methods.md)

@@ -4,7 +4,9 @@
 
 ## Documents and visual evidence
 
-The release contains 11,341 distinct NASA exposures. Each CSV row records a frame ID, original image URL, acquisition metadata, a visual description, and tags. Human feedback informed the annotation drafts produced with GPT-6.2 Astra. Pictured crew, photographer credits, and transcript speakers have separate fields. Nearby speech supplies time context. A caption or report figure that identifies the exact exposure provides stronger evidence for a specific subject. The active index contains 11,235 photos. The annotation viewer includes the 106 archived frames as well. [Annotation data](../Proposal/Annotations/artemis2_image_annotations.csv) · [NASA science reports](https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/)
+The release contains 11,341 distinct NASA exposures. Each CSV row records a frame ID, original image URL, acquisition metadata, a visual description, and tags. GPT-6.3 Astra produced the final descriptions and tags. Reviewers checked crew names and visible details against the photographs and NASA records.
+
+Pictured crew, photographer credits, and transcript speakers have separate fields. Nearby speech provides context. A NASA caption or report figure that identifies the exact exposure provides stronger evidence for a specific subject. The active index contains 11,235 photos. The annotation viewer includes the 106 archived frames as well. [Annotation data](../Proposal/Annotations/artemis2_image_annotations.csv) · [NASA science reports](https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/)
 
 ## Separate visual and text indexes
 
