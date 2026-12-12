@@ -14,6 +14,7 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 from PIL import Image
 
+from catalog import read_csv_catalog
 from public_assets import DEFAULT_ANNOTATIONS, DEFAULT_INDEX, LOCAL
 
 VISION_REVISION = "4455cbe8537dd9a474ca5b8a536e423ce476b580"
@@ -63,6 +64,10 @@ def main(joint=True,batch_size=BATCH,visual_tokens=None,resample=None):
     if key != manifest["photos"]["sha256"]:
         raise ValueError("Photo catalog checksum mismatch")
     photos = json.loads(catalog)
+    if joint:
+        # Refuse to encode stale text when the CSV has changed since the
+        # ordered catalog was written. Also verify the recorded image hashes.
+        read_csv_catalog(DEFAULT_ANNOTATIONS, photos)
     branch = "joint" if joint else "pixels"
     cache_name = "joint-small-v1" if joint else "whole-small-v1"
     # Existing caches were built with bicubic resizing.

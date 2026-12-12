@@ -1,6 +1,7 @@
 """Serve image search, annotation review, and the released assets locally."""
 import argparse
 import functools
+import hashlib
 import json
 import mimetypes
 import os
@@ -25,7 +26,7 @@ from public_assets import (
 WEB = HERE / "web"
 RUNTIME = HERE / "node_modules" / "onnxruntime-web" / "dist"
 TOKENIZER = HERE / "node_modules" / "@huggingface" / "tokenizers" / "dist" / "tokenizers.mjs"
-SEARCH_API_VERSION = 17
+SEARCH_API_VERSION = 18
 
 
 class Resources:
@@ -36,7 +37,9 @@ class Resources:
         self.remote = {}
         if fetch_originals:
             self.cache = Path(os.environ.get("ARTEMIS_ORIGINALS_CACHE") or (LOCAL / "originals"))
-        manifest = json.loads((self.index / "manifest.json").read_bytes())
+        manifest_bytes = (self.index / "manifest.json").read_bytes()
+        self.manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
+        manifest = json.loads(manifest_bytes)
         spec = manifest["photos"]
         catalog = self.index / spec["file"]
         if catalog.parent != self.index or digest(catalog) != spec["sha256"]:
@@ -166,6 +169,7 @@ class Handler(BaseHTTPRequestHandler):
         if url == "/api/query-model":
             model = SPECS["text"]
             content = json.dumps({"repo": model["repo"], "revision": model["revision"], "search_api": SEARCH_API_VERSION, "dimensions": 1024,
+                                  "manifest_sha256": self.resources.manifest_sha256,
                                   "weight_bytes": model["converted"]["weights_bytes"],
                                   "graph_sha256": model["converted"]["graph_sha256"]}).encode()
             self.headers_for(200, "application/json", len(content), False)
@@ -277,7 +281,10 @@ def main():
             with urlopen(url + "api/query-model", timeout=1) as response:
                 running = json.load(response)
             if running.get("repo") == SPECS["text"]["repo"] and running.get("revision") == SPECS["text"]["revision"]:
-                if running.get("search_api") == SEARCH_API_VERSION:
+                # The query model can stay the same across annotation and vector
+                # releases. Only reuse a server that loaded this exact index.
+                if (running.get("search_api") == SEARCH_API_VERSION
+                        and running.get("manifest_sha256") == digest(args.index / "manifest.json")):
                     webbrowser.open(url)
                     return
                 # An older instance may serve the same weights but lack the

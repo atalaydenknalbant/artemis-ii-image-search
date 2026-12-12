@@ -164,7 +164,8 @@ dialog::backdrop { background: #0b1322cc; }
 
 @media (max-width: 890px) {
   .search { max-width: 58%; }
-  .mode-control:has(#reranker) { flex-direction:column; align-items:flex-start; max-width:100%; }
+  .mode-control { flex-direction:column; align-items:flex-start; width:100%; min-width:0; gap:4px; }
+  .mode-control select { width:100%; min-width:0; }
   .wrap { width: calc(100% - 48px); }
   .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .dialog-content { grid-template-columns: 1.15fr 1fr; }
@@ -180,11 +181,13 @@ dialog::backdrop { background: #0b1322cc; }
   .source-link { gap: 7px; }
   .source-link img { width: 43px; height: 37px; }
   .source-link span { font-size: 12px; max-width: 94px; padding-left: 8px; line-height: 1.3; }
-  .hero-inner { padding: 25px 0 19px; min-height: 336px; align-items: end; }
-  .hero-image { width: 100%; height: 171px; inset: 0 0 auto;
-    background-position: center 49%; mask-image: linear-gradient(180deg,black 67%,transparent); }
+  .hero-inner { padding: 130px 0 19px; min-height: 336px; align-items: end; }
+  .hero-image { width: 100%; height: 128px; inset: 0 0 auto;
+    background-position: center 54%; mask-image: linear-gradient(180deg,black 75%,transparent); }
   .search { min-width:0; max-width:none; position:relative; }
-  #reranker { font-size:14px; }
+  .model-controls { margin-top: 10px; gap: 10px; }
+  .mode-control { margin-top: 0; font-size: 14px; }
+  .mode-control select { min-height: 36px; }
   h1 { font-size: clamp(35px,9vw,49px); }
   h1 span { display: inline; }
   .intro { margin: 9px 0 13px; max-width: 30em; font-size: 15px; }
@@ -196,6 +199,15 @@ dialog::backdrop { background: #0b1322cc; }
   #submit { padding: 0 13px; }
   .explore { padding-top: 19px; }
   .section-head { gap: 9px; flex-wrap: wrap; }
+  .fusion-preview { padding: 10px 6px; overflow-x: auto; }
+  .fusion-table { font-size: 13px; }
+  .fusion-table th { font-size: 12px; }
+  .fusion-table th, .fusion-table td { padding: 7px 2px; }
+  .fusion-table :is(th, td):not(:first-child) { text-align: right; }
+  #result-pages { justify-content: space-between; gap: 6px; font-size: 13px; }
+  #result-pages label { white-space: nowrap; }
+  #result-pages button { padding: 8px 6px; line-height: 1.2; }
+  #result-page { width: 3.8em; padding: 5px 3px; }
   .example-query, #more-examples { min-height: 38px; padding: 6px 10px; }
   .crew-row { display: grid; margin-top: 16px; gap: 3px; }
   .crew-list { gap: 1px 16px; }

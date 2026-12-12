@@ -130,7 +130,10 @@ function displayResults() {
   else {
     detail=number(count)+" of "+number(currentSearch.data.photos.length)+" photos at similarity ≥ "+plan.minimumScore.toFixed(2);
     if(plan.architecture==="joint") {
-      detail+=" · 1 Omni Small vector per photo · "+number(currentSearch.data.manifest.joint.visual_token_budget)+" visual token budget";
+      const {dimensions,visual_token_budget,resize_filter}=currentSearch.data.manifest.joint;
+      detail+=" · Omni Small joint vectors · "+number(dimensions)+" dimensions";
+      detail+=" · Up to "+number(visual_token_budget)+" visual tokens";
+      if(resize_filter) detail+=" · "+resize_filter[0].toUpperCase()+resize_filter.slice(1)+" resize";
     }
     else {
       const rate=Math.round(plan.imageWeight*100);
@@ -139,7 +142,7 @@ function displayResults() {
     if(plan.exclusions) detail+=" · Exclusion terms "+plan.exclusions.join(", ");
     if(groups.length!==count) detail+=" · "+number(groups.length)+" groups";
     if(plan.reranker) {
-      const model=plan.reranker==="nemotron"?"NVIDIA Nemotron":"Jina v3.5";
+      const model=plan.reranker==="nemotron"?"NVIDIA Nemotron-3.5-Rerank-1B-BF16":"Jina Reranker v3.5";
       detail+=plan.architecture==="joint" ?
         " · Sorted by joint cosine · "+plan.rerankedCount+" scored by "+model :
         " · First "+plan.rerankedCount+" reordered by "+model;
