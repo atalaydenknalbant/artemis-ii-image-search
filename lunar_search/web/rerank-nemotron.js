@@ -15,6 +15,7 @@ async function receive(url) {
 
 async function initialize(onStatus) {
   if(typeof Float16Array==="undefined") throw new Error("Nemotron needs a browser with Float16Array and WebGPU.");
+  onStatus("Preparing to rank photos…");
   const manifest=await (await receive(base+"manifest.json")).json();
   if(manifest.format!==2) throw new Error("Regenerate the Nemotron WebGPU export with lunar_search/export_nemotron.py.");
   await prepareWebGPU();
@@ -22,8 +23,7 @@ async function initialize(onStatus) {
     async file=>(await receive(base+file)).json()));
   const sessions=new Map();
   try {
-    for(const [i,name] of stages.entries()) {
-      onStatus(`Loading Nemotron WebGPU stage ${i+1} of ${stages.length}…`);
+    for(const name of stages) {
       const weights=new Uint8Array(await (await receive(base+name+".bin")).arrayBuffer());
       if(weights.byteLength!==manifest.files[name+".bin"]) throw new Error("Incomplete Nemotron weights.");
       const graph=new Uint8Array(await (await receive(base+name+".onnx")).arrayBuffer());
@@ -157,7 +157,7 @@ async function scorePhoto(model,query,{id,annotation}) {
 export async function scorePhotos(query,candidates,onStatus=()=>{}) {
   const model=await load(onStatus), scores=[];
   for(const candidate of candidates) {
-    onStatus(`Scoring photo ${scores.length+1} of ${candidates.length} and its annotation with Nemotron on WebGPU…`);
+    onStatus(`Ranking photo ${scores.length+1} of ${candidates.length}…`);
     scores.push(await scorePhoto(model,query,candidate));
   }
   return scores;

@@ -89,10 +89,20 @@
         <div id="crew-list" class="crew-list" role="group" aria-label="Browse photos by crew member"></div>
       </div>
     </section>
-    <p id="status" role="status">Opening the local photo index…</p>
+    <div id="status" data-state="loading">
+      <button class="mission-loader" id="motion-toggle" type="button" aria-label="Play loading animation">
+        <span class="orbit"></span>
+        <span class="orbit inner"></span>
+        <span class="mission-patch"><span class="patch-edge"></span></span>
+      </button>
+      <span id="status-text" role="status" aria-atomic="true">Opening the archive…</span>
+    </div>
 
-    <section id="welcome" class="archive" aria-labelledby="archive-title">
-      <h2 id="archive-title">From the archive</h2>
+    <section id="welcome" class="archive" aria-labelledby="archive-title" hidden>
+      <div class="section-head">
+        <h2 id="archive-title">From the archive</h2>
+        <span id="archive-count"></span>
+      </div>
       <div class="highlights" id="archive-samples"></div>
     </section>
 
@@ -105,7 +115,13 @@
       <div id="fusion-preview" class="fusion-preview" hidden>
         <table class="fusion-table">
           <caption>Top 4 exposures</caption>
-          <thead><tr><th scope="col">NASA image ID</th><th scope="col" id="annotation-score-column">Annotation</th><th scope="col" id="image-score-column">Image</th><th scope="col" id="score-column">Combined</th></tr></thead>
+          <thead><tr>
+            <th scope="col">NASA image ID</th>
+            <th scope="col" id="rank-column" hidden>Rank</th>
+            <th scope="col" id="annotation-score-column">Annotation</th>
+            <th scope="col" id="image-score-column">Image</th>
+            <th scope="col" id="score-column">Combined</th>
+          </tr></thead>
           <tbody id="fusion-rows"></tbody>
         </table>
       </div>

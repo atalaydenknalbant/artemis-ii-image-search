@@ -101,12 +101,14 @@ export async function rerankSearch(ranking,reranker,onStatus=()=>{},cache) {
     cache?.set(reranker,{query,candidateKey,scores});
   }
   const reranked=head.map((hit,i)=>({...hit,relevance:scores[i]}));
-  const joint=ranking.plan.architecture==="joint";
-  reranked.sort(joint ?
-    (a,b)=>b.score-a.score || b.relevance-a.relevance || a.row-b.row :
-    (a,b)=>b.relevance-a.relevance || b.score-a.score || a.row-b.row);
+  // Nemotron sees the photo and annotation. Only the text reranker in
+  // joint mode is limited to breaking cosine ties.
+  const rerankerFirst=reranker==="nemotron" || ranking.plan.architecture==="separate";
+  reranked.sort(rerankerFirst ?
+    (a,b)=>b.relevance-a.relevance || b.score-a.score || a.row-b.row :
+    (a,b)=>b.score-a.score || b.relevance-a.relevance || a.row-b.row);
   const qualified=[...reranked,...ranking.qualified.slice(head.length)].map((hit,i)=>({...hit,rank:i+1,order:-i}));
-  return {plan:{...ranking.plan,reranker,rerankedCount:head.length},qualified};
+  return {plan:{...ranking.plan,reranker,rerankerFirst,rerankedCount:head.length},qualified};
 }
 
 export async function searchPhotos(index,query,onStatus=()=>{},options={}) {

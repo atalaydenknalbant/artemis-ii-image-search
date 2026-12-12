@@ -8,7 +8,7 @@ Find NASA Artemis II photographs by describing a lunar feature, an object, or a 
 
 ![Artemis II retrieval architecture showing both embedding paths and the WebGPU rerankers Jina Reranker v3.5 and NVIDIA Nemotron-3.5-Rerank-1B-BF16](Architecture/01%20system%20architecture.png)
 
-**Jina Embeddings v5 Omni Small Retrieval** encodes the photos. **Jina Embeddings v5 Text Small Retrieval** encodes queries and, in separate mode, annotations. **Jina Reranker v3.5** scores candidate annotations, and **NVIDIA Nemotron-3.5-Rerank-1B-BF16** scores candidate photos.
+**Jina Embeddings v5 Omni Small Retrieval** encodes the photos. **Jina Embeddings v5 Text Small Retrieval** encodes queries and, in separate mode, annotations. **Jina Reranker v3.5** scores candidate annotations, and **NVIDIA Nemotron-3.5-Rerank-1B-BF16** scores the query against each candidate’s full photo and reviewed annotation together.
 
 For the Ohm crater query shown in the figure, photo `ART002E009585` ranked 41st with equal image and annotation weights and 4th with joint encoding. Both ranks were measured before reranking. [Technical methods](Architecture/Methods.md)
 
@@ -28,7 +28,11 @@ The app opens with **Joint image and annotation**, **NVIDIA Nemotron-3.5-Rerank-
 
 **Minimum similarity** starts at **0.20** and adjusts from −1.00 to 1.00 in steps of 0.01. The results update as you move it. The cutoff applies to the combined cosine in separate mode and the joint cosine in joint mode. At −1.00, the full embedding ranking is available. Exact NASA IDs and crew names use catalog lookups.
 
-Choose **Without reranking** for the embedding order, **With Jina v3.5** to score candidate annotations, or **NVIDIA Nemotron-3.5-Rerank-1B-BF16** to score candidate photos. Both rerankers score up to 12 photos on WebGPU before the results appear. Joint mode sorts by descending joint cosine, with the reranker breaking exact ties within the shortlist. In separate mode, the reranker orders the shortlist and the remaining qualifying photos keep their embedding order.
+Choose **Without reranking** to keep the embedding order. **NVIDIA Nemotron-3.5-Rerank-1B-BF16** ranks up to 12 photos using the query, each photo and its reviewed annotation. **With Jina v3.5** uses annotations to rank the shortlist in separate mode and break cosine ties in joint mode. Photos beyond the shortlist keep their embedding order.
+
+The Artemis II patch appears during a search. Click it to play or pause the animation. The app follows your device’s motion preference until you choose a setting in this browser.
+
+The counter tracks each photo Nemotron evaluates. Results appear when ranking finishes. **Rank 1 of 12** means the photo placed 1st on that shortlist. **Joint cosine** shows the original similarity used to select candidates.
 
 To enable Nemotron, install `onnx` and the packages in `lunar_search/requirements.txt` in your Python environment, then run:
 

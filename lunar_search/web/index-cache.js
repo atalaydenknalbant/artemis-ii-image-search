@@ -38,7 +38,7 @@ function transaction(db,mode,action) {
 
 async function checkedBuffer(path) {
   const response=await fetch(path);
-  if(!response.ok) throw new Error("Could not load the local index ("+response.status+").");
+  if(!response.ok) throw new Error("Could not load the photo archive ("+response.status+").");
   return response.arrayBuffer();
 }
 
@@ -137,7 +137,7 @@ export async function loadIndex(onStatus=()=>{}) {
   const buffer=await loadIndexAsset(manifest.photos,"photoCatalog");
   const photos=JSON.parse(new TextDecoder().decode(buffer));
   if(photos.length!==manifest.count || new Set(photos.map(p=>p.id)).size!==photos.length) throw new Error("Invalid catalog rows.");
-  return {photos,manifest,cache:"Local index"};
+  return {photos,manifest};
 }
 
 export function cosines(index,query) {

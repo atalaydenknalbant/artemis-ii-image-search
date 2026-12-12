@@ -7,18 +7,56 @@ const el=id=>document.getElementById(id);
 const number=value=>value.toLocaleString("en-US");
 const dialog=el("detail");
 const weightPresets=document.querySelectorAll("[data-image-weight]");
+const loader=el("motion-toggle");
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+const motionKey="artemis.loaderMotion";
+let motionChoice;
+try { motionChoice=localStorage.getItem(motionKey); } catch { /* Storage can be disabled. */ }
+function updateLoaderMotion() {
+  const playing=motionChoice ? motionChoice==="play" : !reducedMotion.matches;
+  loader.dataset.motion=playing?"play":"pause";
+  loader.title=playing?"Pause loading animation":"Play loading animation";
+  loader.setAttribute("aria-label",loader.title);
+}
+loader.addEventListener("click",()=>{
+  motionChoice=loader.dataset.motion==="play"?"pause":"play";
+  updateLoaderMotion();
+  try { localStorage.setItem(motionKey,motionChoice); } catch { /* Keep the choice for this tab. */ }
+});
+reducedMotion.addEventListener("change",updateLoaderMotion);
+updateLoaderMotion();
+
 let indexPromise, memberships, busy=false;
 let activeGroup=null, frameIndex=0;
 let currentSearch=null, rankingTicket=0, rankingTimer, weightFrame, rerankQueue=Promise.resolve();
 let resultGroups=[], resultPage=0;
 const pageSize=128;
-function status(text, error=false) {
-  el("status").textContent=text;
-  el("status").dataset.error=String(error);
+function status(text="",state="idle") {
+  const message=el("status");
+  message.dataset.state=state;
+  message.hidden=!text;
+  el("status-text").textContent=text;
+  if(state==="loading") {
+    el("search-form").setAttribute("aria-busy","true");
+    el("results-section").hidden=true;
+    el("welcome").hidden=true;
+  } else {
+    el("search-form").removeAttribute("aria-busy");
+  }
 }
 function ensureIndex() {
-  if(!indexPromise) indexPromise=loadIndex(status).catch(error=>{indexPromise=undefined;throw error});
+  if(!indexPromise) indexPromise=loadIndex().catch(error=>{indexPromise=undefined;throw error});
   return indexPromise;
+}
+function rankPosition(hit,plan) {
+  const rank=number(hit.rank);
+  return plan.rerankerFirst && hit.rank<=plan.rerankedCount
+    ? rank+" of "+number(plan.rerankedCount)
+    : rank;
+}
+function matchSummary(hit,plan) {
+  const metric=plan.architecture==="joint"?"Joint cosine":"Combined";
+  return "Rank "+rankPosition(hit,plan)+" · "+metric+" "+hit.score.toFixed(4);
 }
 function displayFrame(position) {
   if(!activeGroup || position<0 || position>=activeGroup.frames.length)return;
@@ -34,10 +72,9 @@ function displayFrame(position) {
   if(hit?.crewName)matchText=(hit.proof?"NASA’s photo caption names ":"The project annotation names ")+hit.crewName+".";
   else if(hit?.identifier)matchText="Exact NASA image ID";
   else if(hit) {
-    const joint=currentSearch.plan.architecture==="joint";
-    matchText="Rank "+number(hit.rank)+(joint?" · Joint cosine ":" · Combined ")+hit.score.toFixed(4);
-    if(!joint) matchText+=" · Annotation "+hit.documentScore.toFixed(4)+" · Image "+hit.pixelScore.toFixed(4);
-    if(Number.isFinite(hit.relevance)) matchText+=" · Reranker "+hit.relevance.toFixed(4);
+    matchText=matchSummary(hit,currentSearch.plan);
+    if(currentSearch.plan.architecture==="separate")
+      matchText+=" · Annotation "+hit.documentScore.toFixed(4)+" · Image "+hit.pixelScore.toFixed(4);
   }
   el("cosine").textContent=matchText;
   const proof=el("proof"),source=hit?.proof??photo.sources?.[0];proof.hidden=!source;
@@ -71,7 +108,8 @@ function renderPage() {
     if(group.cover.rank) {
       const basis=document.createElement("span");
       basis.className="match-basis";
-      basis.textContent="#"+number(group.cover.rank)+" · "+group.cover.score.toFixed(4);
+      basis.textContent=matchSummary(group.cover,currentSearch.plan);
+      button.setAttribute("aria-description",basis.textContent);
       body.append(basis);
     }
     if(count>1){
@@ -97,14 +135,23 @@ function renderPage() {
 }
 function displayFusion(ranking) {
   const measured=Boolean(ranking.plan.architecture), joint=ranking.plan.architecture==="joint";
+  const showRank=joint && ranking.plan.rerankerFirst;
+  el("rank-column").hidden=!showRank;
   el("annotation-score-column").hidden=el("image-score-column").hidden=joint;
   el("score-column").textContent=joint?"Joint cosine":"Combined";
   el("fusion-preview").hidden=!measured || !ranking.qualified.length;
-  el("fusion-rows").replaceChildren(...(measured?ranking.qualified.slice(0,4).map(hit=>{
+  const count=Math.min(4,ranking.qualified.length);
+  el("fusion-preview").querySelector("caption").textContent=
+    (count===1?"Top exposure":"Top "+count+" exposures")+(ranking.plan.rerankerFirst?" after reranking":"");
+  el("fusion-rows").replaceChildren(...(measured?ranking.qualified.slice(0,count).map(hit=>{
     const row=document.createElement("tr"), first=document.createElement("td"), link=document.createElement("button");
     link.type="button";link.textContent=hit.photo.id;
     link.addEventListener("click",()=>showDetail(groupMatches([hit],new Map())[0]));
     first.append(link);row.append(first);
+    if(showRank) {
+      const rank=row.insertCell();
+      rank.textContent=rankPosition(hit,ranking.plan);
+    }
     for(const value of joint?[hit.score]:[hit.documentScore,hit.pixelScore,hit.score]){
       const cell=document.createElement("td");
       cell.textContent=value.toFixed(4);
@@ -119,36 +166,14 @@ function displayResults() {
   const {qualified,plan}=currentSearch;
   const groups=groupMatches(qualified,el("group-sequences").checked && memberships ? memberships : new Map());
   const count=qualified.length;
-  const counts=count===groups.length
-    ? number(count)+(count===1 ? " match" : " matches")
-    : number(count)+" matching photos in "+number(groups.length)+(groups.length===1 ? " result" : " results");
-  let detail;
+  let detail=number(count)+(count===1?" photo":" photos");
+  if(groups.length<count) detail+=" in "+number(groups.length)+(groups.length===1?" group":" groups");
   if(plan.spelling) detail="Check the spelling of “"+plan.spelling.word+"”.";
   else if(plan.identifier) detail="NASA image ID · "+plan.identifier;
-  else if(plan.crewPerson) detail=plan.crewPerson.name+" · "+counts;
-  else if(!plan.architecture) detail="0 matches";
-  else {
-    detail=number(count)+" of "+number(currentSearch.data.photos.length)+" photos at similarity ≥ "+plan.minimumScore.toFixed(2);
-    if(plan.architecture==="joint") {
-      const {dimensions,visual_token_budget,resize_filter}=currentSearch.data.manifest.joint;
-      detail+=" · Omni Small joint vectors · "+number(dimensions)+" dimensions";
-      detail+=" · Up to "+number(visual_token_budget)+" visual tokens";
-      if(resize_filter) detail+=" · "+resize_filter[0].toUpperCase()+resize_filter.slice(1)+" resize";
-    }
-    else {
-      const rate=Math.round(plan.imageWeight*100);
-      detail+=" · "+(100-rate)+"% annotation · "+rate+"% image";
-    }
-    if(plan.exclusions) detail+=" · Exclusion terms "+plan.exclusions.join(", ");
-    if(groups.length!==count) detail+=" · "+number(groups.length)+" groups";
-    if(plan.reranker) {
-      const model=plan.reranker==="nemotron"?"NVIDIA Nemotron-3.5-Rerank-1B-BF16":"Jina Reranker v3.5";
-      detail+=plan.architecture==="joint" ?
-        " · Sorted by joint cosine · "+plan.rerankedCount+" scored by "+model :
-        " · First "+plan.rerankedCount+" reordered by "+model;
-    }
-  }
+  else if(plan.crewPerson) detail=plan.crewPerson.name+" · "+detail;
+  else if(!count) detail="";
   el("rank-info").textContent=detail;
+  el("rank-info").hidden=!detail;
   if(plan.architecture && !count) el("empty").textContent="Lower the minimum similarity or try another query.";
   el("group-control").hidden=!memberships || !qualified.some(hit=>memberships.has(hit.photo.id));
   displayFusion(currentSearch);
@@ -179,26 +204,25 @@ function refreshRanking(delay=0) {
   const ticket=++rankingTicket;
   clearTimeout(rankingTimer);
   const ranking=rankSearch(search.prepared,weight,minimumScore), reranker=el("reranker").value;
-  const label=ranking.plan.spelling?"Spelling check":ranking.plan.identifier?"Archive lookup":
-    ranking.plan.crewPerson?"Crew catalog":"WebGPU · Text Small and Omni Small";
-  const idle=label+" · "+search.data.cache+search.sequenceStatus;
+  function finish(result) {
+    if(ticket!==rankingTicket) return;
+    Object.assign(search,result);
+    displayResults();
+    status(search.sequenceStatus);
+  }
   if(!ranking.plan.architecture || !ranking.qualified.length || reranker==="off"){
-    Object.assign(search,ranking);displayResults();
-    status(idle);
+    finish(ranking);
     return;
   }
-  el("results-section").hidden=true;
-  el("welcome").hidden=true;
-  status("Reranking candidate photos…");
+  status("Ranking photos…","loading");
   rankingTimer=setTimeout(()=>{
     rerankQueue=rerankQueue.then(async()=>{
       if(ticket!==rankingTicket) return;
       try {
-        const revised=await rerankSearch(ranking,reranker,message=>{if(ticket===rankingTicket)status(message);},search.rerankCache);
-        if(ticket!==rankingTicket) return;
-        Object.assign(search,revised);displayResults();status(idle);
+        const onProgress=message=>{if(ticket===rankingTicket) el("status-text").textContent=message;};
+        finish(await rerankSearch(ranking,reranker,onProgress,search.rerankCache));
       } catch(error) {
-        if(ticket===rankingTicket) status("Reranking could not finish. "+(error.message||String(error)),true);
+        if(ticket===rankingTicket) status("Reranking could not finish. "+(error.message||String(error)),"error");
       }
     });
   },delay);
@@ -208,31 +232,26 @@ async function submit(query) {
   if(busy||!query.trim())return;
   busy=true;
   ++rankingTicket;clearTimeout(rankingTimer);
-  if(el("reranker").value!=="off"){
-    el("results-section").hidden=true;
-    el("welcome").hidden=true;
-  }
+  document.body.classList.add("has-results");
+  status("Searching photos…","loading");
   el("submit").disabled=el("embedding-architecture").disabled=true;
-  el("search-form").setAttribute("aria-busy","true");
   try {
     const data=await ensureIndex();
-    status("Searching the photo archive…");
-    const prepared=await prepareSearch(data,query,status,el("embedding-architecture").value), plan=prepared.plan;
+    const prepared=await prepareSearch(data,query,undefined,el("embedding-architecture").value), plan=prepared.plan;
     let sequenceStatus="";
     if((prepared.photos || prepared.lookup?.length) && !memberships){
       try {memberships=await loadSequenceMembership(data);}
-      catch {sequenceStatus=" · Sequence data unavailable";}
+      catch {sequenceStatus="Photo grouping is unavailable.";}
     }
     el("empty").textContent=plan.spelling?"Enter a complete search term.":plan.identifier?
       "No active photo with this ID in the downloaded PDS collection.":"Try a visible object, a crew member, or a lunar feature.";
-    currentSearch={data,prepared,sequenceStatus,rerankCache:new Map()};
+    currentSearch={prepared,sequenceStatus,rerankCache:new Map()};
   } catch(error) {
     currentSearch=null;document.body.classList.remove("has-results");
     el("results-section").hidden=true;el("welcome").hidden=false;
-    status(error.message||String(error),true);
+    status(error.message||String(error),"error");
   } finally {
     busy=false;el("submit").disabled=el("embedding-architecture").disabled=false;
-    el("search-form").removeAttribute("aria-busy");
   }
   if(currentSearch) refreshRanking();
 }
@@ -240,7 +259,7 @@ async function submit(query) {
 el("search-form").addEventListener("submit",event=>{event.preventDefault();submit(el("query").value);});
 el("embedding-architecture").addEventListener("change",()=>{
   updateArchitectureControls();
-  if(currentSearch || el("status").dataset.error==="true") {
+  if(currentSearch || el("status").dataset.state==="error") {
     const query=el("query").value.trim()||currentSearch?.prepared.plan.text;
     if(query){el("query").value=query;submit(query);}
   }
@@ -367,5 +386,9 @@ ensureIndex().then(data=>{
   renderCrew(data);
   renderExamples();
   renderArchive(data);
-  if(!busy && !currentSearch)status(number(data.photos.length)+" photos · "+data.cache);
-}).catch(error=>status(error.message,true));
+  el("archive-count").textContent=number(data.photos.length)+" photos";
+  if(!busy && !currentSearch) {
+    status();
+    el("welcome").hidden=false;
+  }
+}).catch(error=>status(error.message,"error"));

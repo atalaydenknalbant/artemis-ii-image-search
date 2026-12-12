@@ -86,7 +86,7 @@ h1 span { display: block; }
 .image-caption .photo-id { padding-left: 14px; border-left: 1px solid #aab1bf; font-size: 12px; }
 
 .content { padding-bottom: 54px; }
-.explore { padding: 25px 0 0; }
+.explore { padding: 25px 0 18px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 h2 { font-size: clamp(24px, 2.1vw, 33px); font-weight: 655; line-height: 1.15; letter-spacing: -.035em; }
 .examples, .example-list { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -104,8 +104,143 @@ h2 { font-size: clamp(24px, 2.1vw, 33px); font-weight: 655; line-height: 1.15; l
 .crew-query { min-height: 34px; padding: 3px 0; border: 0; color: var(--blue); background: none; text-decoration: underline; text-underline-offset: .23em; }
 .crew-query:hover { color: #0c327c; }
 .crew-query span { display: inline-block; margin-left: 3px; color: var(--muted); font: 12px var(--mono); text-decoration: none; }
-#status { min-height: 19px; margin: 8px 0 16px; color: var(--muted); font-size: 13px; }
-#status[data-error=true] { color: #962c36; }
+#archive-count, #status { color: var(--muted); font-size: 14px; }
+#status { margin-bottom: 16px; }
+#status[data-state="error"] { color: #962c36; }
+#status[data-state="loading"] {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 20px;
+  padding: clamp(24px, 5vh, 52px) 0;
+  border-top: 1px solid #aeb8c6;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mission-loader {
+  display: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+#status[data-state="loading"] .mission-loader {
+  display: block;
+  position: relative;
+  width: 120px;
+  aspect-ratio: 1;
+  perspective: 360px;
+}
+.orbit {
+  position: absolute;
+  inset: 0;
+  color: var(--action);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #c8d5e7;
+  animation: orbit 2.4s linear -.3s infinite;
+}
+.orbit.inner {
+  inset: 10%;
+  color: #cb2544;
+  animation: orbit 1.6s linear -.6s infinite reverse;
+}
+.orbit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 240deg, transparent, currentColor 120deg, transparent 120deg);
+  mask: radial-gradient(closest-side, transparent calc(100% - 4px), black calc(100% - 3px));
+}
+.orbit.inner::before { transform: scaleX(-1); }
+.orbit::after {
+  content: "";
+  position: absolute;
+  top: 1.5px;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 9%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+}
+.mission-patch {
+  --depth: 1.6px;
+  position: absolute;
+  inset: 18% 22% 26%;
+  transform-style: preserve-3d;
+  animation: patch-turn 4.8s cubic-bezier(.48,.12,.52,.88) infinite;
+}
+/* Show the artwork upright on both faces of the turning patch. */
+.mission-patch::before, .mission-patch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/assets/artemis-ii-patch.png") center / contain no-repeat;
+  backface-visibility: hidden;
+  transform: translateZ(var(--depth));
+}
+.mission-patch::after { transform: rotateY(180deg) translateZ(var(--depth)); }
+/* Give the badge a visible edge as it turns through 90 degrees. */
+.patch-edge {
+  position: absolute;
+  inset: 2% auto 2% 50%;
+  width: calc(2 * var(--depth));
+  background: linear-gradient(90deg, #20364b, #8999aa 45%, #20364b);
+  border-radius: 1px;
+  transform: translateX(-50%) rotateY(90deg);
+}
+@keyframes orbit { to { transform: rotate(1turn); } }
+@keyframes patch-turn {
+  0% { transform: rotateZ(-5deg) rotateY(-18deg); }
+  50% { transform: rotateZ(5deg) rotateY(198deg); }
+  100% { transform: rotateZ(-5deg) rotateY(342deg); }
+}
+.mission-loader:not([data-motion="play"]) :is(.mission-patch, .orbit) { animation: none; }
+.mission-loader:not([data-motion="play"]) .orbit.inner { transform: rotate(155deg); }
+.mission-loader::before, .mission-loader::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  right: -2px;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--action);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.mission-loader::after {
+  background: white;
+  clip-path: polygon(38% 26%, 76% 50%, 38% 74%);
+}
+.mission-loader[data-motion="play"]::after {
+  clip-path: polygon(32% 28%, 45% 28%, 45% 72%, 55% 72%, 55% 28%, 68% 28%, 68% 72%, 32% 72%);
+}
+.mission-loader[data-motion="play"]:not(:hover, :focus-visible)::before,
+.mission-loader[data-motion="play"]:not(:hover, :focus-visible)::after {
+  display: none;
+}
+@media (max-width: 890px), (max-height: 680px) {
+  /* Keep progress above the examples on screens where they fill the viewport. */
+  .content { display: flex; flex-direction: column; }
+  #status[data-state] {
+    order: -1;
+    margin: 0;
+    padding: 18px 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #status[data-state="loading"] {
+    grid-template-columns: 76px auto;
+    justify-content: center;
+    gap: 16px;
+    font-size: 15px;
+  }
+  #status[data-state="loading"] .mission-loader { width: 76px; }
+}
 
 .archive, #results-section { border-top: 1px solid #aeb8c6; padding-top: 19px; }
 .highlights, .grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-top: 16px; }

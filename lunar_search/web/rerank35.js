@@ -11,7 +11,7 @@ async function resource(url,json=false) {
 
 async function initialize(onStatus) {
   await loadQueryModel(onStatus);
-  onStatus("Loading Jina Reranker v3.5 on WebGPU…");
+  onStatus("Preparing to rank photos…");
   const meta=await resource("/api/reranker35",true);
   const base="/reranker35/"+meta.revision+"/";
   const [vocab,config,graph,weights]=await Promise.all([
@@ -55,7 +55,7 @@ export async function scoreList(query,documents,onStatus=()=>{}) {
   const markers=[];
   ids.forEach((id,i)=>{if(id===151670 || id===151671)markers.push(i);});
   if(markers.length!==docs.length+1 || ids[markers.at(-1)]!==151671) throw new Error("Invalid listwise prompt markers");
-  onStatus("Comparing candidate annotations with Jina v3.5…");
+  onStatus("Comparing annotations…");
   const feeds={input_ids:new ort.Tensor("int64",BigInt64Array.from(ids,BigInt),[1,ids.length]),
     marker_positions:new ort.Tensor("int64",BigInt64Array.from(markers,BigInt),[markers.length])};
   let outputs;
