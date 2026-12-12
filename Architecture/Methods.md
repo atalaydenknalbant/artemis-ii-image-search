@@ -22,7 +22,7 @@ The browser keeps photos whose embedding similarity meets or exceeds the user’
 
 ## How to read the demo
 
-The [browser recording](../media/search-demo.gif) and the diagram use the query **“Earth above the Moon’s horizon”**. The photograph is [ART002E019187](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e019187_nkd5015_prc_v01.png), taken with a Nikon D5 at 80 mm on April 6, 2026 at 22:30:53 UTC. A blue crescent Earth appears above the curved lunar horizon.
+The [browser recording](../media/artemis-ii-webgpu-search.gif) and the diagram above use the query **“Earth above the Moon’s horizon”**. The photograph is [ART002E019187](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e019187_nkd5015_prc_v01.png), taken with a Nikon D5 at 80 mm on April 6, 2026 at 22:30:53 UTC. A blue crescent Earth appears above the curved lunar horizon.
 
 The diagram shows the actual frame prepared for the joint encoder at 1,376 × 928 pixels. The inset magnifies 4 adjacent patches that form 1 visual token. This frame uses 1,247 visual tokens in joint mode and 486 in separate mode. Each colored strip shows 16 components of a stored vector. The outlined row identifies this frame in the joint matrix.
 

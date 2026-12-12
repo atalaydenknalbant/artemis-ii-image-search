@@ -62,9 +62,10 @@
 !/Proposal/Annotations/start_image_review.bat
 /Architecture/*
 !/Architecture/01 system architecture.png
+!/Architecture/artemis-ii-figma.png
 !/Architecture/Methods.md
 /media/*
-!/media/search-demo.gif
+!/media/artemis-ii-webgpu-search.gif
 
 # Local course material, credentials, dependencies, and development artifacts.
 *.[pP][pP][tT]*

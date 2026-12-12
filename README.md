@@ -2,19 +2,21 @@
 
 Search 11,235 NASA Artemis II photographs by describing a scene, naming a crew member or entering a NASA image ID. Open a result to see the full photograph, its reviewed annotation and available NASA sources.
 
-![Lunar Image Search runs “Earth above the Moon’s horizon.” The Artemis II patch rotates as Nemotron evaluates 12 photos. The top result opens to show a blue crescent Earth above the Moon.](media/search-demo.gif)
+![Full WebGPU search for Earth above the Moon’s horizon. The Artemis II patch rotates while Nemotron ranks 12 photos, then the top result opens.](media/artemis-ii-webgpu-search.gif)
 
-The recording shows a real Chrome WebGPU search. It skips part of the initial model load and shows all 12 ranking steps.
+[Watch the full search GIF](https://raw.githubusercontent.com/atalaydenknalbant/artemis-ii-image-search/main/media/artemis-ii-webgpu-search.gif) · Recorded in Chrome with the initial model load shortened.
+
+For **“Earth above the Moon’s horizon,”** the joint index placed [ART002E019187](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e019187_nkd5015_prc_v01.png) 11th by cosine similarity. Nemotron compared the query with each of the 12 shortlisted photos and its annotation, then ranked this frame **1st**.
 
 ## Architecture
 
-![From a NASA frame and its reviewed annotation to joint or separate embeddings, browser search and optional reranking. Nemotron moves the example photo from rank 11 to rank 1 in joint mode.](Architecture/01%20system%20architecture.png)
+![Figure 2 from Figma. A NASA photo and its reviewed annotation enter the joint or separate indexes. The browser encodes the query, compares vectors and ranks the results.](Architecture/artemis-ii-figma.png)
 
-For **“Earth above the Moon’s horizon,”** the joint index placed [ART002E019187](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e019187_nkd5015_prc_v01.png) 11th by cosine similarity. Nemotron reviewed the 12 highest scoring photos and their annotations, then ranked this frame **1st**. With separate vectors and equal weights, the frame ranked 63rd, outside the shortlist.
+**Figure 2** shows the original experiment. With the original annotations, frame `ART002E021206` ranked 1st in joint mode and 40th in separate mode. The current app uses revised annotations, and Nemotron now reorders the shortlist in both modes.
 
 **Jina Embeddings v5 Omni Small Retrieval** encodes a photo and its annotation together by default. In separate mode it encodes the photo alone. **Jina Embeddings v5 Text Small Retrieval** encodes the query in the browser and supplies the annotation vectors for separate mode.
 
-[Enlarge the architecture diagram](Architecture/01%20system%20architecture.png) · [Technical methods and measured ranks](Architecture/Methods.md)
+[Open the full resolution Figma export](Architecture/artemis-ii-figma.png) · [Current ranking diagram and measured results](Architecture/Methods.md)
 
 ## Run on Windows
 
