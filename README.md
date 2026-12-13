@@ -67,6 +67,6 @@ Use **←** and **→** to step through the photographs, or enter a NASA ID. The
 
 ## Data and retrieval
 
-The active index covers 11,235 photographs. The separate mode uses an image matrix from Omni Small and an annotation matrix from Text Small. The joint builder resizes each full frame with Lanczos and encodes it with its annotation using a budget of 1,280 visual tokens. Each vector has 1,024 values. The 3 matrices total 138.06 MB, and the browser fetches the matrices for the selected mode. Both modes encode queries with Text Small on WebGPU. [Index manifest](lunar_search/index/manifest.json) · [Model revisions](lunar_search/models.lock.json)
+The index covers 11,235 photographs. Joint search loads 1 matrix of 46.02 MB. Separate search loads 2 matrices of the same size, so users can adjust how much the photo and annotation contribute to each result. The browser caches the selected matrices in IndexedDB and encodes queries with Text Small on WebGPU. [Index manifest](lunar_search/index/manifest.json) · [Model revisions](lunar_search/models.lock.json)
 
 Photographs and mission records come from NASA. [Artemis II PDS archive](https://pds-geosciences.wustl.edu/missions/artemis2/index.htm) · [Lunar science reports](https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/)

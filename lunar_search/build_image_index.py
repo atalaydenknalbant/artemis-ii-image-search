@@ -53,7 +53,7 @@ def prepare_image(photo, token_budget=TOKEN_BUDGET, resampler=Image.Resampling.B
 def main(joint=True,batch_size=BATCH,visual_tokens=None,resample=None):
     token_budget = visual_tokens if visual_tokens is not None else (JOINT_TOKEN_BUDGET if joint else TOKEN_BUDGET)
     if token_budget < 1:
-        raise ValueError("The visual token budget must be positive")
+        raise ValueError("The image input limit must be positive")
     filter_name = resample if resample is not None else ("lanczos" if joint else "bicubic")
     if filter_name not in RESAMPLERS:
         raise ValueError(f"Unknown resize filter: {filter_name}")
@@ -103,7 +103,7 @@ def main(joint=True,batch_size=BATCH,visual_tokens=None,resample=None):
                 inputs = proc(images=images, text=prompts, padding=True, do_resize=False, return_tensors="pt")
                 counts = (inputs["input_ids"] == model.config.image_token_id).sum(dim=1)
                 if counts.min().item() < 1 or counts.max().item() > token_budget:
-                    raise ValueError("Unexpected visual token count from the image processor")
+                    raise ValueError("The image processor returned an empty or oversized input")
                 inputs = inputs.to("cuda",torch.bfloat16)
                 with torch.inference_mode():
                     vectors.append(model.embed(**inputs).float().cpu().numpy())
@@ -137,12 +137,11 @@ if __name__=="__main__":
     mode.add_argument("--image-only", dest="joint", action="store_false", help="Rebuild the separate photo matrix.")
     parser.set_defaults(joint=True)
     parser.add_argument("--batch", type=int, default=BATCH, help="Number of photos per inference batch.")
-    parser.add_argument("--visual-tokens", type=int, help=(
-        f"Maximum visual tokens per full frame. Defaults to {JOINT_TOKEN_BUDGET} for joint and {TOKEN_BUDGET} for image only."))
+    parser.add_argument("--visual-tokens", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--resample", choices=RESAMPLERS, help="Resize filter. Defaults to Lanczos for joint and bicubic for image only.")
     args=parser.parse_args()
     if args.batch<1:
         parser.error("--batch must be positive")
     if args.visual_tokens is not None and args.visual_tokens<1:
-        parser.error("--visual-tokens must be positive")
+        parser.error("The image input limit must be positive")
     main(args.joint,args.batch,args.visual_tokens,args.resample)

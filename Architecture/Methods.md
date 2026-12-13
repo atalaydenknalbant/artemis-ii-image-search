@@ -10,11 +10,11 @@ Pictured crew, photographer credits, and transcript speakers have separate field
 
 ## Separate visual and text indexes
 
-Jina v5 Omni Small encodes each verified full RGB photograph with a constant image document prefix. Images are resized onto a 32 pixel grid within a budget of 512 visual tokens. Jina v5 Text Small independently encodes each reviewed text annotation with its document prefix. Last token pooling and L2 normalization produce 1,024 values on each side. Both matrices share the same 11,235 catalog rows. The browser validates their byte counts, SHA256 checksums, model revisions and catalog alignment. [Visual builder](../lunar_search/build_image_index.py) · [Annotation builder](../lunar_search/build_annotation_index.py) · [Omni Small model card](https://huggingface.co/jinaai/jina-embeddings-v5-omni-small-retrieval)
+Jina v5 Omni Small encodes the full photograph. Jina v5 Text Small independently encodes its reviewed annotation. Each matrix uses the same row order, so the 2 vectors for a given NASA image ID stay paired. The browser verifies file sizes, SHA256 checksums, model revisions and row alignment before searching. [Image index builder](../lunar_search/build_image_index.py) · [Annotation index builder](../lunar_search/build_annotation_index.py) · [Omni Small model card](https://huggingface.co/jinaai/jina-embeddings-v5-omni-small-retrieval)
 
 ## Joint image and annotation index
 
-Omni Small receives the full frame followed by its complete reviewed annotation. The joint builder uses Lanczos resampling to fit the frame to a 32 pixel grid with a budget of 1,280 visual tokens. The vision tower processes 16 × 16 pixel patches and merges 2 × 2 patch groups into visual tokens. The 28 layer decoder processes the visual tokens and the annotation tokens together. The last token produces 1 normalized vector of 1,024 values for the exposure. [Joint index builder](../lunar_search/build_image_index.py)
+The joint index builder resizes the full frame with Lanczos resampling and passes it to Omni Small with the reviewed annotation. The model produces 1 normalized vector for the pair. Each query therefore gives the photo a single cosine score. [Joint index builder](../lunar_search/build_image_index.py)
 
 ## Browser scoring and result selection
 
@@ -26,7 +26,7 @@ The browser keeps photos whose embedding similarity meets or exceeds the user’
 
 The [browser recording](../media/artemis-ii-webgpu-search.gif) and the diagram above use the query **“Earth above the Moon’s horizon”**. The photograph is [ART002E019187](https://pds-imaging.jpl.nasa.gov/archive/archive/artemis/artemis2/artemis2_crew_camera/browse/fd06/art002e019187_nkd5015_prc_v01.png), taken with a Nikon D5 at 80 mm on April 6, 2026 at 22:30:53 UTC. A blue crescent Earth appears above the curved lunar horizon.
 
-The diagram shows the actual frame prepared for the joint encoder at 1,376 × 928 pixels. The inset magnifies 4 adjacent patches that form 1 visual token. This frame uses 1,247 visual tokens in joint mode and 486 in separate mode. Each colored strip shows 16 components of a stored vector. The outlined row identifies this frame in the joint matrix.
+The inset enlarges the crescent Earth. The highlighted row in the search index corresponds to the same NASA photo.
 
 We ran the same query in Chrome on WebGPU with a cutoff of 0.20. The ranks below refer to individual exposures before grouping. Separate mode gave the photo and annotation equal weight.
 
